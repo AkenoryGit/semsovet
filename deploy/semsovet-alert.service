@@ -1,0 +1,9 @@
+# Письмо, когда semsovet.service упал 5 раз за 10 минут и systemd его больше не перезапускает.
+# /etc/systemd/system/semsovet-alert.service, кладёт deploy/setup.sh. Письмо уходит через planovo-alert —
+# ящик Планово и адрес ALERT_EMAIL из его настроек. Нет planovo-alert — только журнал.
+[Unit]
+Description=Письмо о падениях сервера «Семсовета»
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ -x /usr/local/bin/planovo-alert ]; then exec /usr/local/bin/planovo-alert "Семсовет: сервер упал и не запускается" "Служба semsovet упала 5 раз за 10 минут и больше не перезапускается. Журнал: journalctl -u semsovet -n 100. Откат: Actions → Откат сервера в репозитории semsovet."; else echo "semsovet-alert: нет planovo-alert, письмо не отправлено" >&2; fi'

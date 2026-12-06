@@ -4,6 +4,7 @@
 #
 # APK из main — в релизе «Последняя сборка», ссылка постоянная:
 #   https://github.com/AkenoryGit/semsovet/releases/download/latest-build/semsovet.apk
+# Там же semsovet-server.jar: после зелёной сборки в main его выкладывает на VPS «Выкладка сервера» (deploy.yml).
 # APK из ветки шага — в релизе «Проверочная сборка»: автор ставит его на телефон до слияния в main.
 #   https://github.com/AkenoryGit/semsovet/releases/download/branch-build/semsovet.apk
 # Артефакты Actions не используются: их хранилище на аккаунте общее и ограничено.
@@ -169,12 +170,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp androidApp/build/outputs/apk/debug/androidApp-debug.apk semsovet.apk
+          cp server/build/libs/semsovet-server.jar semsovet-server.jar
           gh release delete latest-build --yes --cleanup-tag || true
-          gh release create latest-build semsovet.apk \
+          gh release create latest-build semsovet.apk semsovet-server.jar \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Последняя сборка" \
-            --notes "Сборка ${GITHUB_RUN_NUMBER} (версия 0.1.${GITHUB_RUN_NUMBER}) из коммита ${GITHUB_SHA::7}. Ставится поверх прежней, данные сохраняются."
+            --notes "Сборка ${GITHUB_RUN_NUMBER} (версия 0.1.${GITHUB_RUN_NUMBER}) из коммита ${GITHUB_SHA::7}. Ставится поверх прежней, данные сохраняются. semsovet-server.jar — сервер, его выкладывает «Выкладка сервера»."
 
       # Ветка шага: APK для проверки автором на телефоне до слияния в main. Одна на все ветки — последняя сборка.
       - name: «Проверочная сборка» в релизах
