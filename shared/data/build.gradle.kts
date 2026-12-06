@@ -1,10 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Слой данных (docs/architecture.md, п. 2): Room 3, репозитории, очередь отправки, файлы на телефоне.
-// Пока пустой: база появится на шаге 1.4, обмен через сервер — на 1.9.
+// Слой данных (docs/architecture.md, п. 2): база телефона на Room 3 (шаг 1.4), очередь отправки, обмен
+// с сервером (1.9), файлы на телефоне. JVM — для быстрых тестов базы на компьютере.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.room3)
 }
 
 kotlin {
@@ -21,12 +23,40 @@ kotlin {
         }
     }
 
+    // iPhone: база в папке Application Support приложения (iosMain). Тесты базы под iOS идут на Mac
+    // в workflow «iPhone» (шаг 1.2): Linux собирает для iOS только klib.
     iosArm64()
     iosSimulatorArm64()
+
+    compilerOptions {
+        // expect object SemsovetDatabaseConstructor — его actual пишет Room.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
 
     sourceSets {
         commonMain.dependencies {
             api(project(":shared:core"))
+            api(libs.androidx.room3.runtime)
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.androidx.sqlite.bundled)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
+}
+
+// Room пишет код для каждой цели отдельно.
+dependencies {
+    add("kspAndroid", libs.androidx.room3.compiler)
+    add("kspJvm", libs.androidx.room3.compiler)
+    add("kspIosArm64", libs.androidx.room3.compiler)
+    add("kspIosSimulatorArm64", libs.androidx.room3.compiler)
+}
+
+// Схемы версий базы хранятся в репозитории: по ним Room проверяет и строит переходы, а тест открывает
+// базу прежней версии (MigrationTest). Сборка в Actions проверяет, что схема в репозитории свежая.
+room3 {
+    schemaDirectory("$projectDir/schemas")
 }

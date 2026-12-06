@@ -1,6 +1,6 @@
 # Версии библиотек и плагинов «Семсовета» (шаг 1.1, декабрь 2026) — те же, что в Персоналке на этот день
 # (docs/architecture.md, п. 1): там они уже проверены вместе. Kotlin, AGP и Gradle поднимаются только вместе.
-# Библиотеки базы, обмена и сервера добавят шаги, которым они нужны (Room 3 — 1.4, Ktor — 1.5).
+# Библиотеки обмена и сервера добавят шаги, которым они нужны (Ktor — 1.5).
 
 [versions]
 kotlin = "2.4.21"
@@ -9,6 +9,11 @@ compose-multiplatform = "1.12.2"
 compose-material3 = "1.12.0-alpha03"
 androidx-activity = "1.13.0"
 kotlinx-coroutines = "1.11.0"
+# База телефона (шаг 1.4): Room 3 — линия Room для Kotlin Multiplatform (пакет androidx.room3), SQLite — свой,
+# собранный вместе с приложением. KSP 2.3.x не привязан к версии Kotlin; 2.3.10+ понимает Kotlin 2.4 и AGP 9.
+room3 = "3.0.3"
+sqlite = "2.7.1"
+ksp = "2.3.11"
 
 android-compileSdk = "37"
 android-targetSdk = "36"
@@ -24,6 +29,11 @@ compose-material3 = { module = "org.jetbrains.compose.material3:material3", vers
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
@@ -32,3 +42,5 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+androidx-room3 = { id = "androidx.room3", version.ref = "room3" }

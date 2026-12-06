@@ -107,7 +107,18 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew check :androidApp:assembleDebug :shared:ui:compileKotlinIosArm64 --continue --console=plain --stacktrace 2>&1 | tee build-log.txt
+          ./gradlew check :androidApp:assembleDebug :shared:ui:compileKotlinIosArm64 :shared:data:compileKotlinIosArm64 --continue --console=plain --stacktrace 2>&1 | tee build-log.txt
+
+      # Схему базы записывает Room при сборке (shared/data/schemas). Изменили таблицы — новая версия базы,
+      # переход и свежая схема в коммите: по ней тест переходов открывает базу прежней версии.
+      - name: Схема базы в репозитории свежая
+        if: success()
+        run: |
+          if [ -n "$(git status --porcelain shared/data/schemas)" ]; then
+            git status --porcelain shared/data/schemas
+            echo "::error title=Схема базы::Таблицы изменились, а схема в shared/data/schemas — нет. Поднять версию базы, добавить переход и закоммитить схему"
+            exit 1
+          fi
 
       - name: Что внутри APK
         if: success()
