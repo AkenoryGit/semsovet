@@ -4,6 +4,8 @@
 # общий код или Gradle. В ветках шагов — тесты и архив (проверка, что собирается и подписывается), в TestFlight
 # выгружается сборка из main или по кнопке (Actions → «iPhone» → Run workflow): через 10–30 минут она в TestFlight.
 # Подпись — автоматическая (секреты ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 задаёт автор); без них — только тесты.
+# Ключу нужна роль «Администратор»: с «Менеджером приложения» архив собирается, но выгрузка падает — Apple не даёт
+# ему облачную подпись (Cloud signing permission error), как было у Персоналки и у «Семсовета» 06.12.2026.
 # Номер сборки — число коммитов (фаза «Build Number» в Xcode), версия — MARKETING_VERSION в iosApp/Configuration/Config.xcconfig.
 # Итоги — отметками: «Тесты», «iPhone: собирается», «iPhone: TestFlight» или «iPhone: ошибка» с последними строками ошибок.
 name: iPhone
@@ -158,6 +160,9 @@ jobs:
             ERRORS=$(grep -E "error:|error " ios-log.txt 2>/dev/null | grep -v "^\s*$" | sort -u | tail -15)
             if grep -q "maximum number of certificates" ios-log.txt 2>/dev/null; then
               ERRORS="Лимит сертификатов разработчика: отзовите старые «Apple Development» на developer.apple.com → Certificates и перезапустите сборку."$'\n'"$ERRORS"
+            fi
+            if grep -q "Cloud signing permission error" ios-log.txt 2>/dev/null; then
+              ERRORS="Ключу App Store Connect нужна роль «Администратор»: «Менеджеру приложения» Apple не даёт облачную подпись для TestFlight. Новый ключ — в секреты ASC_KEY_ID и ASC_KEY_P8 (iosApp/README.md)."$'\n'"$ERRORS"
             fi
             ERRORS="${ERRORS//'%'/'%25'}"
             ERRORS="${ERRORS//$'\n'/'%0A'}"
