@@ -107,14 +107,18 @@ rm -f /etc/semsovet/semsovet.env.new
 step "Скрипты и службы"
 install -m 755 "$HERE/server.sh" "$HERE/backup.sh" /opt/semsovet/bin/
 # Открытый ключ age — не секрет; закрытого ключа на сервере нет.
-install -m 644 "$HERE/backup_mail.py" "$HERE/backup.pub" /opt/semsovet/bin/
+install -m 644 "$HERE/backup_mail.py" "$HERE/backup.pub" "$HERE/watch.py" /opt/semsovet/bin/
 install -m 644 "$HERE/semsovet.service" "$HERE/semsovet-alert.service" "$HERE/semsovet-backup.service" \
-  "$HERE/semsovet-backup.timer" /etc/systemd/system/
+  "$HERE/semsovet-backup.timer" "$HERE/semsovet-watch.service" "$HERE/semsovet-watch.timer" \
+  "$HERE/semsovet-watch-weekly.service" "$HERE/semsovet-watch-weekly.timer" /etc/systemd/system/
 systemctl daemon-reload
 # Первый запуск — из server.sh switch, когда jar уже на месте.
 systemctl enable semsovet.service >/dev/null 2>&1
 # Ночная копия базы в 03:50 по Тюмени (backup.sh); первую делает выкладка сразу после установки.
 systemctl enable --now semsovet-backup.timer >/dev/null 2>&1
+# Сторож сервера (шаг 1.6а): раз в 5 минут и сводка в воскресенье вечером; замеры — в /var/lib/semsovet/watch.
+install -d -m 755 /var/lib/semsovet /var/lib/semsovet/watch
+systemctl enable --now semsovet-watch.timer semsovet-watch-weekly.timer >/dev/null 2>&1
 
 step "HTTPS (Caddy)"
 install -d -m 755 /etc/caddy/sites
@@ -149,4 +153,5 @@ MEM=$(free -m | awk '/^Mem:/ { print $7 }')
 SWAP=$(free -m | awk '/^Swap:/ { print $2 }')
 DISK=$(df -BG --output=avail / | tail -1 | tr -d ' G')
 BACKUP=$(cut -f1-2 /var/lib/semsovet/backup-status 2>/dev/null | tr '\t' ' ' || true)
-echo "ИТОГ: $SYSTEM; $DOMAIN → 127.0.0.1:$PORT; $("$JAVA" -version 2>&1 | head -1); $(runuser -u postgres -- psql -tAc 'SHOW server_version' | cut -d' ' -f1 | sed 's/^/PostgreSQL /'); письма о падениях — $ALERT; почта — $MAIL_STATE; администратор — $([ -n "$ADMIN_EMAIL" ] && printf '%s' "$ADMIN_EMAIL" | sed 's/^\(..\)[^@]*/\1***/' || echo 'НЕ задан'); копии — ключ $(head -c 12 "$HERE/backup.pub")…, последняя: ${BACKUP:-ещё не было}; свободно памяти $MEM МБ (подкачка $SWAP МБ), диска $DISK ГБ"
+WATCH=$(systemctl is-active semsovet-watch.timer 2>/dev/null || true)
+echo "ИТОГ: $SYSTEM; $DOMAIN → 127.0.0.1:$PORT; $("$JAVA" -version 2>&1 | head -1); $(runuser -u postgres -- psql -tAc 'SHOW server_version' | cut -d' ' -f1 | sed 's/^/PostgreSQL /'); письма о падениях — $ALERT; почта — $MAIL_STATE; администратор — $([ -n "$ADMIN_EMAIL" ] && printf '%s' "$ADMIN_EMAIL" | sed 's/^\(..\)[^@]*/\1***/' || echo 'НЕ задан'); копии — ключ $(head -c 12 "$HERE/backup.pub")…, последняя: ${BACKUP:-ещё не было}; сторож — $([ "$WATCH" = active ] && echo "включён" || echo "НЕ включён ($WATCH)"); свободно памяти $MEM МБ (подкачка $SWAP МБ), диска $DISK ГБ"

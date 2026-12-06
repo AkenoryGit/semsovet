@@ -183,8 +183,40 @@ jobs:
           sudo grep -qP '\tошибка\tшифрование$' /var/lib/semsovet/backup-status
           sudo grep -qx 'To: admin@example.ru' /tmp/outbox/001.eml
           test "$(sudo ls /var/backups/semsovet | wc -l)" = 1
+          # Сторож (шаг 1.6а): тесты на поддельном сервере, затем на этой машине — искусственная нехватка памяти
+          # (порог выше свободной памяти) и настоящее убийство из-за памяти; письма — в поддельный ящик planovo-alert.
+          python3 -I deploy/test_watch.py
+          systemctl is-enabled semsovet-watch.timer semsovet-watch-weekly.timer
+          systemctl is-active semsovet-watch.timer
+          printf '%s\n' '#!/bin/sh' 'printf "Тема: %s\n%s\n----\n" "$1" "$2" >> /tmp/mailbox' | sudo tee /usr/local/bin/planovo-alert >/dev/null
+          sudo chmod 755 /usr/local/bin/planovo-alert
+          sudo systemctl start semsovet-watch.service
+          sudo journalctl -u semsovet-watch -n 3 --no-pager -o cat
+          sudo test -s /var/lib/semsovet/watch/samples.jsonl
+          # «! команда» под set -e не останавливает проверку — поэтому if.
+          if grep -q 'Тема: Сервер: свободно' /tmp/mailbox 2>/dev/null; then echo "ложная тревога о памяти" >&2; exit 1; fi
+          watchdog() { sudo SEMSOVET_WATCH_DIR=/tmp/watch-check "$@" python3 -I /opt/semsovet/bin/watch.py check; }
+          T=$(( $(date +%s) - 1800 ))
+          watchdog SEMSOVET_WATCH_NOW=$T SEMSOVET_WATCH_MEM_MB=1000000
+          if grep -q 'Тема: Сервер: свободно' /tmp/mailbox 2>/dev/null; then echo "тревога раньше 10 минут" >&2; exit 1; fi
+          watchdog SEMSOVET_WATCH_NOW=$((T + 660)) SEMSOVET_WATCH_MEM_MB=1000000
+          grep -q '^Тема: Сервер: свободно [0-9]* МБ памяти уже 11 минут$' /tmp/mailbox
+          grep -q '^Больше всего памяти у процессов:$' /tmp/mailbox
+          watchdog SEMSOVET_WATCH_NOW=$((T + 900))
+          grep -qx 'Тема: Сервер: снова в порядке — памяти хватает' /tmp/mailbox
+          # Настоящее убийство: процесс в группе с потолком 64 МБ просит 512 МБ — ядро убивает его.
+          sudo systemd-run --quiet --wait --collect -p MemoryMax=64M -p MemorySwapMax=0 \
+            python3 -c 'b = bytearray(512 * 1024 * 1024)' && { echo "процесс не убит" >&2; exit 1; } || true
+          sleep 2
+          watchdog
+          grep -q '^Тема: Сервер: ядро убило процесс из-за нехватки памяти (за последний час — [0-9]*)$' /tmp/mailbox
+          sudo SEMSOVET_WATCH_DIR=/tmp/watch-check python3 -I /opt/semsovet/bin/watch.py weekly | tee weekly.txt
+          grep -q '^Тема: Сервер: сводка за неделю — свободной памяти не меньше [0-9]* МБ$' /tmp/mailbox
+          grep -q '^Версии: Семсовет 0.1.' weekly.txt
+          grep -q '^Копия базы, Семсовет: ' weekly.txt
+          grep -q 'semsovet — [0-9]* МБ' weekly.txt
           echo "::$STOP::"
-          echo "::notice title=Проверка установки::установка, повтор, сайты Планово и Персоналки рядом, автоматический откат упавшей версии, ночная копия с пробой и письмо о её сбое — всё как надо"
+          echo "::notice title=Проверка установки::установка, повтор, сайты Планово и Персоналки рядом, автоматический откат упавшей версии, ночная копия с пробой и письмо о её сбое, сторож: нехватка памяти, убийство из-за памяти, «снова в порядке» и недельная сводка — всё как надо"
 
       - name: Журнал при ошибке
         if: failure()

@@ -1,0 +1,11 @@
+# Сторож сервера — раз в 5 минут, первый раз через 2 минуты после включения сервера.
+[Unit]
+Description=Сторож сервера раз в 5 минут
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
