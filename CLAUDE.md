@@ -17,9 +17,9 @@
 | [`docs/spec/`](docs/spec/README.md) | ТЗ по разделам, по файлу на раздел |
 | [`docs/architecture.md`](docs/architecture.md) | Стек, модули, обмен и области, файлы, защита сейфа, сервер, присмотр за сервером, копии, выпуск |
 | [`docs/design.md`](docs/design.md) | Стиль, палитра, шрифты, иконка, правила удобства; ссылка на холст с макетами |
-| `docs/design/` | Файлы дизайна: иконка «7Я» (`icon/7ya/`, собирается `icon/make_icon.py`), варианты шага 0.1, копии досок холста (`canvas/`) |
+| `docs/design/` | Файлы дизайна: иконка «7Я» (`icon/7ya/`, собирается `icon/make_icon.py`), дизайн-система (`system/`: `tokens.json` → `Color.kt`, шрифты), варианты шага 0.1, копии досок холста (`canvas/`) |
 
-Код появится с шага 1.1: `shared/core`, `shared/data`, `shared/ui`, `androidApp`, `iosApp`, `server`, `deploy`.
+Код появится с шага 1.1: `shared/core`, `shared/data`, `shared/ui`, `androidApp`, `iosApp`, `server`, `deploy`. Исключение — тема и шрифты, они уже лежат в `shared/ui` (шаг 0.3); `Color.kt` руками не правится — его собирает `docs/design/system/make_tokens.py`.
 
 ## Как работаем
 
