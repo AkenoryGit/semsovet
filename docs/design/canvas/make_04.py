@@ -5,7 +5,7 @@
 Размеры досок (SIZES) измерены в браузере с настоящими шрифтами; если экраны меняются — перемерить.
 """
 from mock import *  # noqa: F401,F403
-from mock import ROOT, FW, FH, IW, IH, UW, UH, L, D, UNB, PASHA, TEMA, NINA, ANYA, APPLE  # noqa: F401
+from mock import ROOT, FW, FH, IW, IH, UW, UH, L, D, UNB, PASHA, TEMA, NINA, ANYA  # noqa: F401
 
 META = 'Шаг 0.4 · 06.12.2026'
 SIZES = {'Login04.dc.html': (2528, 2199), 'Family04.dc.html': (3224, 2015),
@@ -13,16 +13,9 @@ SIZES = {'Login04.dc.html': (2528, 2199), 'Family04.dc.html': (3224, 2015),
 
 
 # ================================================================== экраны: вход
-def login_form(P, ios=False):
-    apple = ''
-    if ios:
-        abg, afg = ('#FFFFFF', '#000000') if P['dark'] else ('#000000', '#FFFFFF')
-        apple = (f'<div style="display: flex; align-items: center; gap: 12px; color: {P["inkMuted"]}; font-size: 14px">'
-                 f'<span style="flex: 1; height: 1px; background: {P["line"]}"></span>или<span style="flex: 1; height: 1px; background: {P["line"]}"></span></div>'
-                 f'<button style="height: 56px; width: 100%; border-radius: 999px; border: none; background: {abg}; color: {afg}; font: 600 17px Inter, sans-serif; '
-                 f'display: flex; align-items: center; justify-content: center; gap: 8px">{APPLE}Войти с Apple</button>')
+def login_form(P):
     return (f'{field(P, "Почта", "pasha@example.com", state="focus", lead="mail")}'
-            f'{main_button(P, "Получить код", full=True)}{apple}'
+            f'{main_button(P, "Получить код", full=True)}'
             f'<div style="font: 400 14px/20px Inter, sans-serif; color: {P["inkMuted"]}; text-align: center">Пароля нет — пришлём код из 6 цифр</div>')
 
 
@@ -33,7 +26,7 @@ def scr_login(P, ios=False):
                   + f'<div style="flex-grow: 1; display: flex; flex-direction: column; padding: {top}px 24px 16px; gap: 16px">'
                     f'<div style="display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; margin-bottom: 20px">{app_icon(P, 88)}{wordmark(P, 30)}'
                     f'<div style="font: 400 17px/24px Inter, sans-serif; color: {P["inkMuted"]}; max-width: 300px">Подарки, покупки, меню и документы — для всей семьи</div></div>'
-                    f'{login_form(P, ios)}<div style="flex-grow: 1"></div>'
+                    f'{login_form(P)}<div style="flex-grow: 1"></div>'
                     f'<div style="display: flex; justify-content: center">{text_button(P, "Войти по QR-коду", "qr")}</div></div>'
                   + gesture(P, ios), w, h, ios)
 
@@ -309,7 +302,7 @@ B_LOGIN = build([
     (scr_login, '1. Вход', 'Почта и код, пароля нет. «Войти по QR-коду» — для ребёнка и для приглашения, показанного с экрана.', FW),
     (scr_code, '2. Код из письма', '6 цифр, вход сам после последней. Отправить снова — через минуту.', FW),
     (scr_new_family, '3. Новая семья', 'Если семьи ещё нет. Кого пригласили — попадает сразу в свою семью.', FW),
-    (lambda P: scr_login(P, True), '4. Вход на iPhone', 'То же плюс «Войти с Apple» — вопрос автору, нужен ли он (см. PROGRESS).', IW),
+    (lambda P: scr_login(P, True), '4. Вход на iPhone', 'Тот же вход, что на Android: почта и код. «Войти с Apple» не делаем (решение 06.12.2026).', IW),
     (scr_child_scan, '5. Телефон Тёмы', 'Камера для входа по QR. Крупно и коротко — ребёнку трудно читать.', IW),
 ])
 B_FAMILY = build([
@@ -337,7 +330,7 @@ B_UNFOLD = [
 
 BOARDS = {
     'Login04.dc.html': ('Семсовет: вход', 'Вход и новая семья',
-                        'Почта и код из письма, без пароля. Новая семья — два поля. На iPhone — ещё «Войти с Apple». Ребёнок входит по QR-коду с телефона взрослого. Сложенный Fold 8 — около 476 × 752 dp, iPhone — 390 × 844.', B_LOGIN),
+                        'Почта и код из письма, без пароля. Новая семья — два поля. На iPhone вход такой же. Ребёнок входит по QR-коду с телефона взрослого. Сложенный Fold 8 — около 476 × 752 dp, iPhone — 390 × 844.', B_LOGIN),
     'Family04.dc.html': ('Семсовет: семья', 'Семья, приглашения, профиль',
                          'Кто в семье и с какой ролью, приглашение ссылкой или QR-кодом, профиль с размерами и вход ребёнка по QR. Тёма пока без своего телефона — его профиль ведут взрослые.', B_FAMILY),
     'Home04.dc.html': ('Семсовет: Главная', 'Главная «Сегодня»',
