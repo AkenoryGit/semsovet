@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024" role="img" aria-label="Семсовет: вариант Б «7Я»">
+  <rect width="108" height="108" fill="#C8342B"/>
+  <g transform="translate(54 54) scale(0.82) translate(-54 -54)">
+    <polygon points="54,16 92,46 83,46 83,90 25,90 25,46 16,46" fill="#F4ECDD" stroke-linejoin="round"/>
+    <polygon points="54,27 55.41,31.06 59.71,31.15 56.28,33.74 57.53,37.85 54,35.4 50.47,37.85 51.72,33.74 48.29,31.15 52.59,31.06" fill="#C8342B"/>
+    <g fill="none" stroke="#22201C" stroke-width="5.5" stroke-linejoin="miter">
+      <path d="M30 58 H49 L39.5 82"/>
+      <path d="M74 55.3 V82"/>
+      <path d="M74 58 H63.5 a5.8 5.8 0 0 0 0 11.6 H74"/>
+      <path d="M65.5 69.6 L56.5 82"/>
+    </g>
+  </g>
+</svg>

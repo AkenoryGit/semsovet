@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024" role="img" aria-label="Семсовет: вариант Г «Совет»">
+  <rect width="108" height="108" fill="#F4ECDD"/>
+  <g transform="translate(54 54) scale(0.85) translate(-54 -54)">
+    <rect x="16" y="18" width="76" height="58" rx="17" fill="#C8342B"/>
+    <polygon points="30,70 26,93 50,74" fill="#C8342B"/>
+    <path d="M32 35 H59 L43.5 65" fill="none" stroke="#F4ECDD" stroke-width="8.5" stroke-linejoin="miter"/>
+    <polygon points="73,35 74.88,40.41 80.61,40.53 76.04,43.99 77.70,49.47 73,46.2 68.30,49.47 69.96,43.99 65.39,40.53 71.12,40.41" fill="#E2A93B"/>
+  </g>
+</svg>

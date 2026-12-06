@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Семсовет: меню и хотелки</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font:500 12px Inter,sans-serif;color:#6B645A;text-decoration:none;padding-top:10px}
+.lbl{font-size:13px;font-weight:600;color:#6B645A;letter-spacing:.3px}
+.hk{width:150px;flex-shrink:0;background:#FFFDF8;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.av{width:22px;height:22px;border-radius:50%;color:#FFFDF8;font:700 11px Inter,sans-serif;display:flex;align-items:center;justify-content:center;margin-right:-5px;border:2px solid #FFFDF8}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:15px;min-height:28px}
+.row span:first-child{color:#6B645A;font-size:14px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; background: #F6F1E7; color: #22201C; font-family: Inter, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div style="flex-grow: 1; padding: 24px 16px 12px; display: flex; flex-direction: column; gap: 12px">
+    <h1 style="margin: 0; font-family: Unbounded, sans-serif; font-weight: 700; font-size: 24px">Меню</h1>
+
+    <div class="lbl">Хотелки · перетащите на день</div>
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <div class="hk">
+        <div style="font-weight: 600; font-size: 15px; line-height: 1.3">Печёночный торт</div>
+        <div style="display: flex; justify-content: space-between; align-items: center"><div style="display: flex"><span class="av" style="background: #3B6EA8">П</span><span class="av" style="background: #277A60">Т</span></div><span style="font-size: 12px; background: #DCEEDF; color: #1F5A3D; padding: 3px 8px; border-radius: 999px">вс, ужин</span></div>
+      </div>
+      <div class="hk">
+        <div style="font-weight: 600; font-size: 15px; line-height: 1.3">Блинчики со сгущёнкой</div>
+        <div style="display: flex; justify-content: space-between; align-items: center"><div style="display: flex"><span class="av" style="background: #277A60">Т</span><span class="av" style="background: #B2456B">А</span><span class="av" style="background: #3B6EA8">П</span></div><button aria-label="Я тоже хочу" style="height: 32px; padding: 0 10px; border-radius: 999px; border: none; background: #F6DFD8; color: #A32920; font: 700 14px Inter, sans-serif">+1</button></div>
+      </div>
+      <div class="hk">
+        <div style="font-weight: 600; font-size: 15px; line-height: 1.3">Плов как у бабушки</div>
+        <div style="display: flex"><span class="av" style="background: #B2456B">А</span></div>
+      </div>
+    </div>
+
+    <div class="lbl">Ближайшие дни</div>
+    <div style="background: #FFFDF8; border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; outline: 2px solid #C8342B; outline-offset: -2px">
+      <div style="font-family: Unbounded, sans-serif; font-weight: 700; font-size: 16px; margin-bottom: 2px">Сегодня, вс 6 дек</div>
+      <div class="row"><span>Завтрак</span><span>Сырники</span></div>
+      <div class="row"><span>Обед</span><span>Борщ</span></div>
+      <div class="row"><span>Ужин</span><span style="display: flex; align-items: center; gap: 6px; color: #22201C; font-size: 15px">Печёночный торт<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2F7A55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="хотелка"><path d="M5 12l5 5 9-10"/></svg></span></div>
+    </div>
+    <div style="background: #FFFDF8; border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-family: Unbounded, sans-serif; font-weight: 700; font-size: 16px; margin-bottom: 2px">Пн 7 дек</div>
+      <div class="row"><span>Завтрак</span><span>Овсянка с ягодами</span></div>
+      <div class="row"><span>Обед</span><span>Борщ</span></div>
+      <div class="row"><span>Ужин</span><button style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px dashed #C9B99F; background: transparent; color: #6B645A; font: 500 14px Inter, sans-serif">+ добавить</button></div>
+    </div>
+    <div style="background: #FFFDF8; border-radius: 22px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center">
+      <div style="font-family: Unbounded, sans-serif; font-weight: 700; font-size: 16px">Вт 8 дек</div>
+      <div style="font-size: 14px; color: #6B645A">Плов · Блинчики</div>
+    </div>
+  </div>
+
+  <button style="position: absolute; right: 16px; bottom: 94px; height: 56px; padding: 0 22px; border-radius: 999px; border: none; background: #C8342B; color: #FFFDF8; font: 600 16px Inter, sans-serif; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 18px rgba(200,52,43,.35)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Хотелка</button>
+
+  <nav class="nav" style="height: 78px; background: #FFFDF8; border-top: 1px solid #E3D8C5; display: flex; flex-shrink: 0">
+    <a href="Home.dc.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Главная</a>
+    <a href="Shopping.dc.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-2 10H5zM8 9l4-5 4 5"/></svg>Покупки</a>
+    <a href="Gifts.dc.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M12 9v11M3 13h18M12 9c-2-4-6-4-6-1.5S10 9 12 9c2 0 6 0 6-1.5S14 5 12 9z"/></svg>Подарки</a>
+    <a href="Menu.dc.html" style="color: #A32920"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16a8 8 0 0 1-16 0zM9 4v4M12 3v5M15 4v4"/></svg>Меню</a>
+    <a href="Vault.dc.html"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>Ещё</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
