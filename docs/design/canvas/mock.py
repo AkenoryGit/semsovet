@@ -87,6 +87,29 @@ IC = {
     'bell': '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path>',
     'people': '<circle cx="9" cy="8" r="3"></circle><path d="M3.5 19a5.5 5.5 0 0 1 11 0"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"></path>',
     'thumb': '<path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 3 2l-1 4h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"></path>',
+    # шаг 0.5: подарки
+    'star': '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"></path>',
+    'grip': '<circle cx="9" cy="6" r="1.2"></circle><circle cx="15" cy="6" r="1.2"></circle><circle cx="9" cy="12" r="1.2"></circle><circle cx="15" cy="12" r="1.2"></circle><circle cx="9" cy="18" r="1.2"></circle><circle cx="15" cy="18" r="1.2"></circle>',
+    'link': '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>',
+    'camera': '<path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle>',
+    'bulb': '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"></path>',
+    'send': '<path d="M4 12l16-8-6 16-2.5-6.5z"></path><path d="M11.5 13.5L20 4"></path>',
+    'image': '<rect x="3.5" y="5" width="17" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"></path>',
+    'down': '<path d="M6 9l6 6 6-6"></path>',
+    'coins': '<ellipse cx="9" cy="7" rx="5" ry="2.5"></ellipse><path d="M4 7v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V7"></path><path d="M10 15.5c.6 1.2 2.6 2 5 2 2.8 0 5-1.1 5-2.5v-4c0-1.2-1.7-2.2-4-2.4"></path>',
+    'party': '<path d="M4 20l4-12 8 8z"></path><path d="M13 5c1 1 1 2.5 0 3.5M17 9c1-1 2.5-1 3.5 0M15 3v1.5M20 7h1.5"></path>',
+    'plaid': '<rect x="4" y="5" width="16" height="14" rx="2"></rect><path d="M4 9.5h16M4 14h16M9 5v14M14.5 5v14"></path>',
+    'ticket': '<path d="M3.5 7.5h17v3a2 2 0 0 0 0 3v3h-17v-3a2 2 0 0 0 0-3z"></path><path d="M14.5 7.5v9" stroke-dasharray="1.5 2"></path>',
+    'book': '<path d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"></path><path d="M5 17a3 3 0 0 1 3-3h9.5"></path>',
+    'coffee': '<path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2"></path>',
+    'dice': '<rect x="4" y="4" width="16" height="16" rx="3"></rect><circle cx="9" cy="9" r="1.2"></circle><circle cx="15" cy="15" r="1.2"></circle><circle cx="15" cy="9" r="1.2"></circle><circle cx="9" cy="15" r="1.2"></circle>',
+    'cup': '<path d="M7 4.5h10l-1.2 15.5H8.2z"></path><path d="M7.3 8.5h9.4"></path>',
+    'brick': '<rect x="3" y="9" width="18" height="10" rx="1.5"></rect><rect x="5.5" y="5.5" width="4.5" height="3.5" rx="1"></rect><rect x="14" y="5.5" width="4.5" height="3.5" rx="1"></rect>',
+    'scooter': '<circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="18" r="2.2"></circle><path d="M8.2 18H15l2.5-13H20"></path>',
+    'palette': '<path d="M12 4a8 8 0 1 0 0 16c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 14 15 14h2a3 3 0 0 0 3-3c0-4-3.6-7-8-7z"></path><circle cx="8" cy="11" r="1.2"></circle><circle cx="11" cy="7.5" r="1.2"></circle><circle cx="15.5" cy="8.5" r="1.2"></circle>',
+    'dino': '<path d="M3.5 19v-3.5A5.5 5.5 0 0 1 9 10h3V6.5A2.5 2.5 0 0 1 14.5 4h2A2.5 2.5 0 0 1 19 6.5V8h-4v3.5a6.5 6.5 0 0 1-3 5.5V19M8 19v-3M16.5 6h.5"></path>',
+    'ball': '<circle cx="12" cy="12" r="8"></circle><path d="M4.6 9c4.9 1.3 9.9 1.3 14.8 0M4.6 15c4.9-1.3 9.9-1.3 14.8 0"></path>',
+    'robot': '<rect x="5" y="8" width="14" height="11" rx="3"></rect><path d="M12 8V5M10 4.5h4"></path><circle cx="9.5" cy="13" r="1.2"></circle><circle cx="14.5" cy="13" r="1.2"></circle><path d="M3 12v3M21 12v3"></path>',
 }
 
 
@@ -347,3 +370,75 @@ def keypad(P):
 def u_screen(P, inner, with_rail=None):
     r = rail(P, with_rail) if with_rail else ''
     return screen(P, status_bar(P) + f'<div style="flex-grow: 1; min-height: 0; display: flex">{r}{inner}</div>' + gesture(P), UW, UH, radius=26)
+
+
+# ------------------------------------------------------------------ подарки (шаг 0.5)
+# «Фото» желания — рисунок на мягком фоне: настоящих фото в макетах нет.
+PHOTO = {
+    'phones': ('phones', '#E1D6C9', '#C7B8A6', '#3A332C'),
+    'plaid': ('plaid', '#EED3C2', '#DDAE93', '#5A3626'),
+    'spa': ('ticket', '#D3E4DB', '#A9C8BA', '#24483A'),
+    'book': ('book', '#DADDEA', '#B5BBD6', '#2D3352'),
+    'case': ('phone', '#EDE2C7', '#D8C597', '#4A3D1C'),
+    'coffee': ('coffee', '#E4D6C8', '#C9AF96', '#43301F'),
+    'dice': ('dice', '#D9E3EE', '#AFC2D8', '#24364D'),
+    'cup': ('cup', '#DCE8E0', '#B3CDBE', '#22402F'),
+    'ticket': ('ticket', '#F0D9D3', '#DDAFA4', '#5A2A22'),
+    'brick': ('brick', '#F8DF9A', '#F0C35B', '#5A4210'),
+    'scooter': ('scooter', '#CFE2F5', '#9FC3E8', '#1E3A5C'),
+    'palette': ('palette', '#F8D2CC', '#EFA79C', '#5C2620'),
+    'dino': ('dino', '#CDEBD8', '#94D0AB', '#1D4A30'),
+    'robot': ('robot', '#E0DAF2', '#BDB1E4', '#33285A'),
+}
+
+
+def photo(kind, w, h, radius=16, label=''):
+    ic, a, b, ink = PHOTO[kind]
+    s = round((h if isinstance(w, str) else min(w, h)) * 0.5)
+    sw = 1.6 if s >= 64 else 1.8
+    return (f'<div role="img" aria-label="{label or "Фото"}" style="width: {w if isinstance(w, str) else str(w) + "px"}; height: {h}px; border-radius: {radius}px; flex: none; '
+            f'background: radial-gradient(120% 100% at 30% 20%, {a} 0%, {b} 100%); color: {ink}; display: flex; align-items: center; justify-content: center">'
+            f'{icon(ic, s, sw)}</div>')
+
+
+def voters(P, people, size=28, ring=None):
+    """Аватарки проголосовавших внахлёст. people — [(цвет, буква), ...]."""
+    out = ''.join(f'<span style="margin-left: {0 if i == 0 else -8}px; border-radius: 50%; box-shadow: 0 0 0 2px {ring or P['tile']}">{avatar(c, l, size)}</span>'
+                  for i, (c, l) in enumerate(people))
+    return f'<span style="display: inline-flex; align-items: center">{out}</span>'
+
+
+def vote_pill(P, n, mine=False, label=None):
+    """Голос: не отдан — рамка, отдан — Румянец и Кумач-текст. Это переключатель, а не главная кнопка."""
+    if mine:
+        st = f'background: {P["blush"]}; color: {P["kumachText"]}; border: 1.5px solid {P["blush"]}'
+    else:
+        st = f'background: {P["tile"]}; color: {P["ink"]}; border: 1.5px solid {P["outline"]}'
+    text = label if label is not None else str(n)
+    aria = f'{"Снять голос" if mine else "Голосовать"}, голосов: {n}'
+    return (f'<button aria-label="{aria}" aria-pressed="{"true" if mine else "false"}" style="height: 48px; min-width: 72px; padding: 0 16px; border-radius: 999px; {st}; '
+            f'font: 700 16px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; box-sizing: border-box">{icon("thumb", 20, 2)}{text}</button>')
+
+
+def booking_chip(P, who):
+    return (f'<span style="height: 32px; padding: 0 12px; border-radius: 999px; background: {P["gold"]}; color: {P["onGold"]}; font: 600 14px Inter, sans-serif; '
+            f'display: inline-flex; align-items: center; gap: 6px; flex: none">{icon("star", 16, 2)}Берёт {who}</span>')
+
+
+def tag(P, text, tone='sunken'):
+    bg, fg = {'sunken': (P['sunken'], P['ink']), 'gold': (P['goldSoft'], P['ink']), 'pine': (P['pineSoft'], P['pineText']),
+              'blush': (P['blush'], P['kumachText'])}[tone]
+    return (f'<span style="height: 28px; padding: 0 10px; border-radius: 999px; background: {bg}; color: {fg}; font: 500 14px Inter, sans-serif; '
+            f'display: inline-flex; align-items: center; flex: none; white-space: nowrap">{text}</span>')
+
+
+def chip(P, label, sel=False, drop=False):
+    bg, fg = (P['ink'], P['onInk']) if sel else (P['sunken'], P['ink'])
+    d = icon('down', 18, 2) if drop else ''
+    return (f'<button style="height: 40px; padding: 0 {12 if drop else 16}px 0 16px; border-radius: 999px; border: none; background: {bg}; color: {fg}; '
+            f'font: 500 15px Inter, sans-serif; display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap">{label}{d}</button>')
+
+
+def chip_row(chips, pad=16):
+    """Ряд чипов, который листается вбок (на макете — обрезан краем экрана)."""
+    return (f'<div style="display: flex; gap: 8px; overflow: hidden; margin: 0 -{pad}px; padding: 0 {pad}px; flex: none">{"".join(chips)}</div>')
