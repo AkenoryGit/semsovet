@@ -21,7 +21,7 @@
 | Тема, отступы, размеры, скругления, роли Material 3 | `shared/ui/.../ui/theme/Theme.kt` |
 | Подмножества шрифтов | [`design/system/make_fonts.py`](design/system/make_fonts.py) |
 
-Шаг 1.1 оборачивает `shared/ui` в Gradle: `compose.resources { packageOfResClass = "com.akenory.semsovet.ui.resources" }`, Material 3, Compose Resources. Код темы проверен компиляцией на заглушках API Compose; настоящая сборка — на шаге 1.1.
+С шага 1.1 `shared/ui` собирается Gradle: `compose.resources { packageOfResClass = "com.akenory.semsovet.ui.resources" }`, Material 3, Compose Resources; шрифты едут в APK. Сборка в Actions проверяет, что `Color.kt` и `contrast.md` совпадают с `tokens.json` (`make_tokens.py` + `git diff`), а тест — что текста мельче 14 sp нет. Оболочка с вкладками — `shared/ui/.../ui/shell/AppShell.kt`, значки вкладок — `TabIcons.kt` (те же контуры, что в `mock.py`).
 
 ## Палитра
 
@@ -72,8 +72,8 @@
 
 | Стиль | Шрифт | Размер / строка, sp | Где |
 | --- | --- | --- | --- |
-| headlineLarge | Unbounded Bold | 28 / 34 | Заголовок экрана |
-| headlineMedium | Unbounded Bold | 22 / 28 | Раздел, крупная сумма |
+| headlineLarge | Unbounded Bold | 28 / 34 | Крупный заголовок без верхней панели |
+| headlineMedium | Unbounded Bold | 22 / 28 | Заголовок экрана в верхней панели (как в макетах 0.4–0.5), раздел, крупная сумма |
 | headlineSmall | Unbounded SemiBold | 18 / 24 | Большая карточка («Новый год · через 25 дней») |
 | titleLarge | Inter SemiBold | 20 / 26 | Шторка, окно |
 | titleMedium | Inter SemiBold | 17 / 22 | Название в списке и карточке |
@@ -178,7 +178,7 @@
 | Файл в `design/icon/7ya/` | Что | Куда |
 | --- | --- | --- |
 | `icon.svg` | Мастер: вся иконка квадратом, раскладка iPhone | Всё, где нужна иконка целиком |
-| `android/res/` | `mipmap-anydpi-v26/ic_launcher.xml` и `ic_launcher_round.xml`, `drawable/ic_launcher_foreground.xml`, `drawable/ic_launcher_monochrome.xml`, `values/ic_launcher_background.xml` | Шаг 1.1: скопировать в `androidApp/src/main/res/` |
+| `android/res/` | `mipmap-anydpi-v26/ic_launcher.xml` и `ic_launcher_round.xml`, `drawable/ic_launcher_foreground.xml`, `drawable/ic_launcher_monochrome.xml`, `values/ic_launcher_background.xml` | Скопировано в `androidApp/src/main/res/` (шаг 1.1), `mipmap-anydpi-v26` — в `mipmap-anydpi`: у приложения minSdk 29, `-v26` лишнее. Сборка сверяет копию с дизайном. Передний слой — ещё и значок заставки Android 12+ на кумачовом круге |
 | `android/*.svg` | Те же слои в SVG: фон, передний, монохромный, оба вместе | Просмотр |
 | `ios/AppIcon.appiconset/` | PNG 1024 (без прозрачности), тёмная и тонированная для iOS 18+, `Contents.json` | Шаг 1.2: положить в `Assets.xcassets` |
 | `check.png` | Лист проверки | Документы |

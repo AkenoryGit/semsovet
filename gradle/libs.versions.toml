@@ -1,0 +1,34 @@
+# Версии библиотек и плагинов «Семсовета» (шаг 1.1, декабрь 2026) — те же, что в Персоналке на этот день
+# (docs/architecture.md, п. 1): там они уже проверены вместе. Kotlin, AGP и Gradle поднимаются только вместе.
+# Библиотеки базы, обмена и сервера добавят шаги, которым они нужны (Room 3 — 1.4, Ktor — 1.5).
+
+[versions]
+kotlin = "2.4.21"
+agp = "9.3.3"
+compose-multiplatform = "1.12.2"
+compose-material3 = "1.12.0-alpha03"
+androidx-activity = "1.13.0"
+kotlinx-coroutines = "1.11.0"
+
+android-compileSdk = "37"
+android-targetSdk = "36"
+android-minSdk = "29"
+
+[libraries]
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
+# Тесты экранов на компьютере: runComposeUiTest на JVM-цели shared/ui, без телефона и эмулятора.
+compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

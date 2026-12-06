@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- В облачную копию Google не попадает ничего: семейные данные и сейф живут на сервере семьи
+         и на телефонах (docs/architecture.md). allowBackup — для Android 10–11, dataExtractionRules — для 12+. -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Semsovet">
+
+        <!-- configChanges: сложение и разложение Fold, поворот и смена размера окна не пересоздают экран —
+             Compose перекладывает его сам, открытая вкладка и прокрутка не теряются (ТЗ 06-home, п. 6.3).
+             Смена темы (uiMode) пересоздаёт окно: так обновляются цвета системных панелей;
+             выбранная вкладка при этом сохранена через rememberSaveable. -->
+        <activity
+            android:name=".android.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

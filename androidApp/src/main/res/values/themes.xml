@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Окно до первого кадра Compose: фон «Бумага» светлой или тёмной темы, без заголовка. -->
+    <style name="Base.Theme.Semsovet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <style name="Theme.Semsovet" parent="Base.Theme.Semsovet" />
+</resources>

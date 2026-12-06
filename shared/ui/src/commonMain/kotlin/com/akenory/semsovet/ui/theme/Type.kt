@@ -18,8 +18,8 @@ import com.akenory.semsovet.ui.resources.unbounded_semibold
 import org.jetbrains.compose.resources.Font
 
 // Шрифты лежат в composeResources/font, их собирает docs/design/system/make_fonts.py.
-// Класс Res генерируется в пакет com.akenory.semsovet.ui.resources — так настраивается
-// compose.resources { packageOfResClass } в shared/ui/build.gradle.kts (шаг 1.1).
+// Класс Res генерируется в пакет com.akenory.semsovet.ui.resources — так настроено
+// compose.resources { packageOfResClass } в shared/ui/build.gradle.kts.
 
 /** Inter — весь обычный текст: списки, кнопки, подписи. */
 @Composable
@@ -41,8 +41,8 @@ fun unboundedFontFamily(): FontFamily = FontFamily(
 /**
  * Шкала текста. Правило удобства: мельче 14 sp текста нет, даже у подписей вкладок.
  *
- * - headlineLarge — заголовок экрана («Подарки»)
- * - headlineMedium — заголовок раздела, крупная сумма («12 000 ₽»)
+ * - headlineLarge — крупный заголовок без верхней панели
+ * - headlineMedium — заголовок экрана в верхней панели («Подарки»), раздела, крупная сумма («12 000 ₽»)
  * - headlineSmall — заголовок большой карточки («Новый год · через 25 дней»)
  * - titleLarge — заголовок шторки и окна
  * - titleMedium — название в списке и в карточке желания

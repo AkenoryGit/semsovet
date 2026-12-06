@@ -13,4 +13,6 @@
 
 ## Статус
 
-Этап 0 — подготовка: идея, устройство и дизайн согласуются. Кода ещё нет, он начнётся с шага 1.1.
+Этап 1 — каркас: приложение для Android собирается, вкладки пустые. Свежий APK для Android — в [релизе «Последняя сборка»](https://github.com/AkenoryGit/semsovet/releases/tag/latest-build).
+
+Сборка: `./gradlew check :androidApp:assembleDebug` (Java 21, Android SDK).

@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.kotlin/
+.idea/
+*.iml
+.fleet/
+.vscode/
+.DS_Store
+Thumbs.db
+__pycache__/

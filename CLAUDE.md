@@ -19,7 +19,9 @@
 | [`docs/design.md`](docs/design.md) | Стиль, палитра, шрифты, иконка, правила удобства; ссылка на холст с макетами |
 | `docs/design/` | Файлы дизайна: иконка «7Я» (`icon/7ya/`, собирается `icon/make_icon.py`), дизайн-система (`system/`: `tokens.json` → `Color.kt`, шрифты), варианты шага 0.1, копии досок холста (`canvas/`; доски собирают `canvas/make_0N.py`, с шага 0.4 — из компонентов `canvas/mock.py`) |
 
-Код появится с шага 1.1: `shared/core`, `shared/data`, `shared/ui`, `androidApp`, `iosApp`, `server`, `deploy`. Исключение — тема и шрифты, они уже лежат в `shared/ui` (шаг 0.3); `Color.kt` руками не правится — его собирает `docs/design/system/make_tokens.py`.
+Код (с шага 1.1): `shared/core` (правила, с тестами), `shared/data` (пока пустой), `shared/ui` (тема, оболочка с вкладками, экраны), `androidApp`; дальше появятся `iosApp` (1.2), `server` и `deploy` (1.5–1.6). `Color.kt` руками не правится — его собирает `docs/design/system/make_tokens.py`.
+
+**Сборка** — как в Actions (`.github/workflows/build.yml`): `./gradlew check :androidApp:assembleDebug :shared:ui:compileKotlinIosArm64`. Нужны Java 21 и Android SDK (`ANDROID_HOME`, платформа 37). В облачной сессии SDK ставится из `dl.google.com` (среда «semsovet» его пускает); Maven Central иногда отвечает 429 — помогают `--max-workers=2` и повтор.
 
 ## Как работаем
 
