@@ -63,6 +63,16 @@ jobs:
           done
           exit $fail
 
+      # Gradle на CI берёт библиотеки из зеркала Maven Central от Google (settings.gradle.kts): сам Maven Central
+      # отказывал машинам GitHub. Здесь только видно, как он отвечает сейчас, — сборку это не останавливает.
+      - name: Ответ Maven Central
+        shell: bash
+        run: |
+          POM=org/jetbrains/kotlin/multiplatform/org.jetbrains.kotlin.multiplatform.gradle.plugin/2.4.21/org.jetbrains.kotlin.multiplatform.gradle.plugin-2.4.21.pom
+          central=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "https://repo.maven.apache.org/maven2/$POM" || true)
+          mirror=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "https://maven-central.storage-download.googleapis.com/maven2/$POM" || true)
+          echo "::notice title=Maven Central::repo.maven.apache.org — $central, зеркало Google — $mirror"
+
       - name: Java 21
         uses: actions/setup-java@v6
         with:

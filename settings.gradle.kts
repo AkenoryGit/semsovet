@@ -2,6 +2,11 @@ rootProject.name = "semsovet"
 
 pluginManagement {
     repositories {
+        // На машинах GitHub (CI) Maven Central отказывает общим адресам (429) — там первым идёт его официальное
+        // зеркало от Google. В облачной сессии и на компьютере — обычный Maven Central.
+        if (System.getenv("CI") != null) {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")
@@ -17,6 +22,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
+        // На машинах GitHub (CI) Maven Central отказывает общим адресам (429) — там первым идёт его официальное
+        // зеркало от Google. В облачной сессии и на компьютере — обычный Maven Central.
+        if (System.getenv("CI") != null) {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")
