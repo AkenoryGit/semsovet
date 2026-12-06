@@ -1,5 +1,6 @@
-# Сборка «Семсовета» при каждом push (по образцу Персоналки): цвета и контраст, иконка, тесты всех модулей,
-# проверки Android (lint), APK и компиляция общего кода под iPhone.
+# Сборка «Семсовета» при каждом push (по образцу Персоналки): цвета и контраст, иконка, тесты всех модулей
+# (тесты сервера — на настоящем PostgreSQL 16), проверки Android (lint), APK, файл сервера и компиляция общего
+# кода под iPhone.
 #
 # APK из main — в релизе «Последняя сборка», ссылка постоянная:
 #   https://github.com/AkenoryGit/semsovet/releases/download/latest-build/semsovet.apk
@@ -27,6 +28,25 @@ jobs:
     name: Тесты и APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Тесты сервера идут на настоящем PostgreSQL 16 — как на VPS (docs/architecture.md, п. 6).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: semsovet_test
+          POSTGRES_PASSWORD: semsovet_test
+          POSTGRES_DB: semsovet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U semsovet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SEMSOVET_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/semsovet_test
+      SEMSOVET_TEST_DB_USER: semsovet_test
+      SEMSOVET_TEST_DB_PASSWORD: semsovet_test
     steps:
       - name: Код
         uses: actions/checkout@v7
@@ -99,7 +119,7 @@ jobs:
 
       # Общий код под iPhone: Linux собирает klib для iOS — ошибки commonMain и iosMain видны здесь,
       # само приложение iPhone собирает Xcode на Mac (шаг 1.2).
-      - name: Тесты, проверки и APK
+      - name: Тесты, проверки, APK и файл сервера
         shell: bash
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -107,7 +127,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew check :androidApp:assembleDebug :shared:ui:compileKotlinIosArm64 :shared:data:compileKotlinIosArm64 --continue --console=plain --stacktrace 2>&1 | tee build-log.txt
+          ./gradlew check :androidApp:assembleDebug :server:serverJar :shared:ui:compileKotlinIosArm64 :shared:data:compileKotlinIosArm64 --continue --console=plain --stacktrace 2>&1 | tee build-log.txt
 
       # Схему базы записывает Room при сборке (shared/data/schemas). Изменили таблицы — новая версия базы,
       # переход и свежая схема в коммите: по ней тест переходов открывает базу прежней версии.
