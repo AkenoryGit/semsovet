@@ -50,13 +50,14 @@
 | 06.12.2026 | **Заголовок экрана в верхней панели — 22 sp** (headlineMedium), как в макетах 0.4–0.5, а не 28: Unbounded широкий, длинные заголовки в 28 не влезают. Правка: `design.md` → «Шкала текста», комментарий в `Type.kt` |
 | 06.12.2026 | **APK ветки шага — в релизе «Проверочная сборка»** (`branch-build`), APK из `main` — в «Последней сборке». Так автор проверяет шаг на телефоне до слияния в `main`. Правка: `architecture.md` п. 8 |
 | 06.12.2026 | **На CI библиотеки — из зеркала Maven Central от Google** (`settings.gradle.kts`, только при `CI`): сам Maven Central отказывал сборке на машинах GitHub, и она не находила плагин Kotlin. В облачной сессии и на компьютере — обычный Maven Central |
+| 06.12.2026 | **Порядок этапа 1:** сначала шаги, где автор не нужен (1.3 ядро обмена, 1.4 база, 1.5 каркас сервера), потом одним подходом дела автора — App Store Connect и секреты (1.2), DNS и секреты (1.6), ключ подписи — и шаги 1.2 и 1.6. Шаги 1.3–1.5 идут подряд в одной сессии по просьбе автора. Правка: `plan.md` → «Этап 1» |
 | 06.12.2026 | **Подпись APK:** свой ключ берётся из секретов GitHub, пока их нет — открытый отладочный ключ из репозитория (новый, не Персоналки). Из облачной копии Google данные не уходят: `allowBackup=false` и правила для Android 12+ |
 
 ## Следующий шаг
 
-**1.2 — iPhone и TestFlight.** `iosApp` по образцу Персоналки (`.github/workflows/ios.yml` там): Xcode-проект с фреймворком `SemsovetUI` (уже описан в `shared/ui/build.gradle.kts`), иконка из `docs/design/icon/7ya/ios/AppIcon.appiconset`, workflow «iPhone» на машине Mac в Actions, выкладка в TestFlight, группа «Семья». Читать: `docs/architecture.md` п. 8, строку 1.2 в `docs/plan.md`.
+**1.3 — ядро обмена** (порядок этапа 1 изменён: 1.3 → 1.4 → 1.5, затем дела автора и 1.2, 1.6). Модели, HLC, журнал, области, слияние по полям, дробные позиции; тесты «виртуальные телефоны». Читать: `docs/architecture.md` п. 3, строку 1.3 в `docs/plan.md`.
 
-**Нужно от автора к 1.2:** приложение `com.akenory.semsovet` в App Store Connect (имя «Семсовет») и секреты в репозитории `semsovet` — те же `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, что у Персоналки (ключ App Store Connect общий на аккаунт).
+**Потом 1.2 — iPhone и TestFlight.** `iosApp` по образцу Персоналки (`.github/workflows/ios.yml` там): Xcode-проект с фреймворком `SemsovetUI` (уже описан в `shared/ui/build.gradle.kts`), иконка из `docs/design/icon/7ya/ios/AppIcon.appiconset`, workflow «iPhone» на машине Mac в Actions, выкладка в TestFlight, группа «Семья». **Нужно от автора:** приложение `com.akenory.semsovet` в App Store Connect (имя «Семсовет») и секреты в репозитории `semsovet` — те же `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, что у Персоналки (ключ App Store Connect общий на аккаунт).
 
 На заметку:
 - сборка в облачной сессии: Android SDK ставится в `/opt/android-sdk` из `dl.google.com` (`cmdline-tools`, `platforms;android-37.0`, `build-tools;37.0.0`); Maven Central бывает отвечает 429 — `--max-workers=2` и повтор. Если после переименования папки ресурсов APK вдруг «теряет» файлы — это кэш сборки, помогает `--no-build-cache`;
