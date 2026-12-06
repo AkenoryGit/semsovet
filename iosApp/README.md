@@ -1,0 +1,34 @@
+# iosApp
+
+Приложение для iPhone (iOS 16 и новее), шаг **1.2**, по образцу Персоналки. Всё, что на экране, — общие экраны Compose Multiplatform из `shared/ui` (фреймворк `SemsovetUI`); здесь только оболочка на Swift.
+
+| Файл | Что |
+| --- | --- |
+| `iosApp.xcodeproj` | Проект Xcode, одна цель `iosApp` (пакет `com.akenory.semsovet`, имя на экране — «Семсовет») |
+| `Configuration/Config.xcconfig` | Пакет, команда Apple (`TEAM_ID`), версия |
+| `Configuration/ExportOptions.plist` | Выгрузка в App Store Connect (TestFlight) |
+| `iosApp/iOSApp.swift` | Запуск приложения |
+| `iosApp/ContentView.swift` | Экраны Compose на весь экран (`MainViewControllerKt.MainViewController()`) |
+| `iosApp/Info.plist`, `PrivacyInfo.xcprivacy` | Русский язык, только портрет, без своего шифрования; манифест приватности App Store |
+| `iosApp/Assets.xcassets` | Значок «7Я» (копия `docs/design/icon/7ya/ios/AppIcon.appiconset`, сборка проверяет, что совпадает) и цвет заставки (фон темы: светлый и тёмный) |
+
+Kotlin-часть для Swift — `shared/ui/src/iosMain/.../ui/ios/MainViewController.kt`. Вход, обмен с сервером и уведомления добавят шаги 1.7–1.9 (там же появятся entitlements для пушей).
+
+## Сборка на Mac
+
+Обычно не нужна: всё собирает GitHub (ниже). Если понадобится:
+
+1. Нужны Xcode, JDK 21 и Android SDK в `local.properties` (`sdk.dir=…`) — Gradle настраивает все модули.
+2. Первый раз Kotlin-часть лучше собрать в Терминале: `./gradlew :shared:ui:linkDebugFrameworkIosSimulatorArm64` (качает Kotlin/Native и библиотеки).
+3. Открыть `iosApp/iosApp.xcodeproj`, выбрать симулятор iPhone, ▶︎. Фаза «Compile Kotlin Framework» сама зовёт `./gradlew :shared:ui:embedAndSignAppleFrameworkForXcode`.
+
+## TestFlight
+
+Workflow «iPhone» (`.github/workflows/ios.yml`) на машине Mac GitHub:
+
+- **при каждом push** с изменениями в `iosApp/`, `shared/` или Gradle — тесты общего кода на симуляторе iPhone и подписанный архив (проверка, что собирается);
+- **из `main` или по кнопке** (Actions → «iPhone» → Run workflow) — ещё и выгрузка в App Store Connect. Через 10–30 минут обработки сборка в TestFlight, внутренняя группа «Семья».
+
+Подпись автоматическая, по ключу App Store Connect API (секреты `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`). Приложение в App Store Connect — «Семсовет», Bundle ID `com.akenory.semsovet`. Номер сборки — число коммитов, версия — `MARKETING_VERSION` в `Config.xcconfig`.
+
+**Сертификаты.** Машина GitHub каждый раз чистая, и Xcode при архивации создаёт по ключу API новый сертификат «Apple Development»; у Apple их число ограничено. Поэтому в конце каждой сборки шаг «Отзыв временного сертификата» отзывает сертификат этой машины (`.github/scripts/revoke_runner_cert.py`, по серийному номеру из её связки ключей — чужие, в том числе Планово и Персоналки, не трогает). Если сборка всё же упадёт с «maximum number of certificates»: developer.apple.com → Certificates → отозвать старые «Apple Development» с пометкой «Created via API» → перезапустить «iPhone».

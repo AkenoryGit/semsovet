@@ -1,0 +1,9 @@
+// «Семсовет» для iPhone (шаг 1.2). Пакет не меняется после первой установки (CLAUDE.md).
+// TEAM_ID — команда Apple Developer автора (та же, что у Планово и Персоналки): с ней подписывается TestFlight.
+// Номер сборки ставит фаза «Build Number» — число коммитов; версия — здесь.
+APP_NAME = Семсовет
+PRODUCT_NAME = Semsovet
+BUNDLE_ID = com.akenory.semsovet
+TEAM_ID = N32V26YV5Y
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1

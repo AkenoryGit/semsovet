@@ -9,3 +9,6 @@ local.properties
 .DS_Store
 Thumbs.db
 __pycache__/
+# Xcode: личные настройки окна и архивы с Mac
+xcuserdata/
+*.xcarchive
