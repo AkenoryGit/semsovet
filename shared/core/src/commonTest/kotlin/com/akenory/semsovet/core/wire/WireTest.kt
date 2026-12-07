@@ -1,6 +1,10 @@
 package com.akenory.semsovet.core.wire
 
 import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.sync.Change
+import com.akenory.semsovet.core.sync.Hlc
+import com.akenory.semsovet.core.sync.Rejection
+import com.akenory.semsovet.core.sync.Scope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -75,5 +79,22 @@ class WireTest {
         val error = WireJson.decodeFromString(ErrorBody.serializer(), """{"code":"too_many","message":"Слишком часто","retryAfter":42}""")
         assertEquals(42, error.retryAfter)
         assertNull(WireJson.decodeFromString(ErrorBody.serializer(), """{"code":"x","message":"y"}""").retryAfter)
+    }
+
+    /** Правка в пути и обратно (шаг 1.9): испорченную область или метку телефон пропускает, а не падает. */
+    @Test
+    fun syncJson() {
+        val vote = Change(Scope.gift("anya"), "vote", "v1", "value", null, Hlc(1_765_000_000_000L, 2, "fold"))
+        val wire = WireChange.of(vote)
+        assertEquals(vote, WireJson.decodeFromString(WireChange.serializer(), WireJson.encodeToString(WireChange.serializer(), wire)).change())
+        assertNull(wire.copy(scope = "garden").change())
+        assertNull(wire.copy(hlc = "вчера").change())
+
+        val pushed = PushResponse(1, listOf(RejectedChange(wire, "NO_ACCESS"), RejectedChange(wire, "НОВАЯ"), RejectedChange(wire.copy(hlc = ""), "BAD_FIELD")))
+        assertEquals(listOf(vote to Rejection.NO_ACCESS, vote to Rejection.BAD_FIELD), pushed.result().rejected)
+
+        val page = PullResponse(listOf(wire, wire.copy(scope = "garden")), next = 7, hasMore = true, visible = listOf("family", "gift:anya", "garden"))
+        assertEquals(listOf(vote), page.page().changes)
+        assertEquals(setOf(Scope.Family, Scope.gift("anya")), page.page().visible)
     }
 }

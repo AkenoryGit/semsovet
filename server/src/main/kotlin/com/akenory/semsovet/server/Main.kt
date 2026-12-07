@@ -3,6 +3,7 @@ package com.akenory.semsovet.server
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.wire.AppVersion
 import com.akenory.semsovet.core.wire.Platform
+import com.akenory.semsovet.core.wire.SyncPaths
 import com.akenory.semsovet.core.wire.WireJson
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -14,7 +15,9 @@ import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.path
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSockets
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
@@ -35,6 +38,8 @@ class Services(
     val logins = Logins()
     val accounts = Accounts()
     val families = Families(accounts)
+    val sync = Sync(families)
+    val live = Live()
 }
 
 /** Всё приложение сервера: подключается и в службе, и в тестах (`testApplication`). */
@@ -47,14 +52,21 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
     // HEAD — тот же ответ, что GET, без тела: UptimeRobot проверяет /health запросом HEAD (без этого — 405).
     install(AutoHeadResponse)
     install(ContentNegotiation) { json(WireJson) }
-    // Запросы входа — несколько строк JSON; больше — ошибка, а не память службы. Обмену (шаг 1.9) — свой предел.
-    install(RequestBodyLimit) { bodyLimit { MAX_BODY_BYTES } }
+    // Запросы входа и семьи — несколько строк JSON; больше — ошибка, а не память службы. Отправке правок — свой предел.
+    install(RequestBodyLimit) { bodyLimit { if (it.request.path() == SyncPaths.PUSH) SYNC_BODY_BYTES else MAX_BODY_BYTES } }
+    // «Есть новое» (шаг 1.9): пинг раз в 30 секунд держит сокет открытым через Caddy и мобильные сети.
+    install(WebSockets) {
+        pingPeriodMillis = 30_000
+        timeoutMillis = 15_000
+        maxFrameSize = 1024
+    }
     installErrors()
     monitor.subscribe(ApplicationStopped) { services.database.close() }
     routing {
         health(version, services.database)
         auth(services)
         family(services)
+        sync(services)
         pages()
     }
 }

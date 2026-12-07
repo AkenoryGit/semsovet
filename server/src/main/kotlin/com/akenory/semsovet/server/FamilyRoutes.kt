@@ -1,6 +1,7 @@
 package com.akenory.semsovet.server
 
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
+import com.akenory.semsovet.core.wire.FamilyState
 import com.akenory.semsovet.core.wire.InviteLoginRequest
 import com.akenory.semsovet.core.wire.InviteRequest
 import com.akenory.semsovet.core.wire.JoinRequest
@@ -18,6 +19,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import java.sql.Connection
 
 /**
  * Семья (шаг 1.8, 01-family п. 1.2–1.3 и 1.6; адреса и ошибки — server/README.md). Всё, что меняет семью,
@@ -40,12 +42,12 @@ fun Route.family(s: Services) {
     patch("/family") {
         val device = call.device(s)
         val request = call.receive<RenameFamilyRequest>()
-        call.respond(s.database.tx { families.rename(it, device.personId, request.familyName) })
+        call.respond(s.changing(device.personId) { families.rename(it, device.personId, request.familyName) })
     }
 
     delete("/family") {
         val device = call.device(s)
-        call.respond(s.database.tx { families.delete(it, device.personId) })
+        call.respond(s.changing(device.personId) { families.delete(it, device.personId) })
     }
 
     post("/family/invites") {
@@ -63,20 +65,20 @@ fun Route.family(s: Services) {
     post("/family/join") {
         val device = call.device(s)
         val request = call.receive<JoinRequest>()
-        call.respond(s.database.tx { families.join(it, device.personId, request) })
+        call.respond(s.changing(device.personId) { families.join(it, device.personId, request) })
     }
 
     post("/family/profiles") {
         val device = call.device(s)
         val request = call.receive<ProfileRequest>()
-        call.respond(s.database.tx { families.addProfile(it, device.personId, request) })
+        call.respond(s.changing(device.personId) { families.addProfile(it, device.personId, request) })
     }
 
     patch("/family/members/{id}") {
         val device = call.device(s)
         val target = call.memberParam()
         val request = call.receive<MemberChange>()
-        call.respond(s.database.tx { families.change(it, device.personId, target, request) })
+        call.respond(s.changing(device.personId) { families.change(it, device.personId, target, request) })
     }
 
     // ?forget=true — стереть и желания человека; уже вышедшего — стирает всегда.
@@ -84,7 +86,7 @@ fun Route.family(s: Services) {
         val device = call.device(s)
         val target = call.memberParam()
         val forget = call.request.queryParameters["forget"] == "true"
-        call.respond(s.database.tx { families.remove(it, device.personId, target, forget) })
+        call.respond(s.changing(device.personId) { families.remove(it, device.personId, target, forget) })
     }
 
     post("/family/members/{id}/login") {
@@ -96,13 +98,13 @@ fun Route.family(s: Services) {
     post("/family/leave") {
         val device = call.device(s)
         val request = call.receive<LeaveRequest>()
-        call.respond(s.database.tx { families.leave(it, device.personId, request.forget) })
+        call.respond(s.changing(device.personId) { families.leave(it, device.personId, request.forget) })
     }
 
     post("/family/owner") {
         val device = call.device(s)
         val request = call.receive<OwnerRequest>()
-        call.respond(s.database.tx { families.transfer(it, device.personId, request.personId) })
+        call.respond(s.changing(device.personId) { families.transfer(it, device.personId, request.personId) })
     }
 
     // Что за приглашение — до входа и до ответа: «Аня зовёт вас в «Семью Ивановых»».
@@ -139,3 +141,17 @@ fun Route.family(s: Services) {
 
 private fun ApplicationCall.memberParam(): String =
     parameters["id"]?.takeIf { it.isNotBlank() && it.length <= 64 } ?: throw Errors.memberNotFound()
+
+/**
+ * Изменение семьи: состав и роли решают, кто какие области видит, поэтому открытым приложениям семьи —
+ * «есть новое» (шаг 1.9). И прежней семье человека, и новой: вышедший или удалённый так узнаёт, что пора стереть.
+ */
+private suspend fun Services.changing(personId: String, block: (Connection) -> FamilyState): FamilyState {
+    val (state, touched) = database.tx { c ->
+        val before = families.familyOf(c, personId)
+        val state = block(c)
+        state to setOfNotNull(before, state.family?.id)
+    }
+    touched.forEach { live.notify(it) }
+    return state
+}

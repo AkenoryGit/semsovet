@@ -117,6 +117,10 @@ class Families(private val accounts: Accounts, private val random: SecureRandom 
     /** Права семьи для обмена (шаг 1.9): кто какие области видит и куда пишет. */
     fun access(c: Connection, familyId: String): FamilyAccess = FamilyAccess(members(c, familyId).map { it.person })
 
+    /** Версия состава семьи: растёт с каждым изменением людей и ролей — по ней телефон перечитывает `/family`. */
+    fun version(c: Connection, familyId: String): Long? =
+        c.queryOne("SELECT version FROM family WHERE id = ?", familyId) { it.getLong(1) }
+
     /** Семья, в которой человек сейчас (не вышедший). */
     fun familyOf(c: Connection, personId: String): String? =
         c.queryOne("SELECT family_id FROM person WHERE id = ? AND left_at IS NULL", personId) { it.getString(1) }
