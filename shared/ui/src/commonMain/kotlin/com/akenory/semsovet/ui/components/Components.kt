@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -79,6 +80,34 @@ fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = SemsovetTheme.type.labelLarge, color = colors.onKumach, maxLines = 2)
+    }
+}
+
+/**
+ * Чип выбора (категория, фильтр): «таблетка» 40 dp, выбранный — Румянец с рамкой Кумач. Цель нажатия —
+ * 48 dp по высоте.
+ */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = SemsovetTheme.colors
+    Box(
+        modifier = modifier
+            .heightIn(min = Sizes.button)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .heightIn(min = 40.dp)
+                .clip(Corners.pill)
+                .background(if (selected) colors.blush else colors.tile)
+                .border(if (selected) 2.dp else 1.5.dp, if (selected) colors.kumach else colors.line, Corners.pill)
+                .padding(horizontal = Spacing.l),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, style = SemsovetTheme.type.bodyMedium, color = colors.ink)
+        }
     }
 }
 

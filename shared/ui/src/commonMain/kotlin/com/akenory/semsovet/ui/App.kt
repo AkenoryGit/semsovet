@@ -41,6 +41,7 @@ import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.family.LinkOpener
 import com.akenory.semsovet.ui.family.NewFamilyScreen
+import com.akenory.semsovet.ui.gifts.GiftsTab
 import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
 import com.akenory.semsovet.ui.shell.AppShell
@@ -106,6 +107,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     // Хранится имя: так оно переживает и пересоздание окна, и выгрузку из памяти.
     var saved by rememberSaveable { mutableStateOf(Tab.HOME.name) }
     var moreRoute by rememberSaveable { mutableStateOf("") }
+    var giftsRoute by rememberSaveable { mutableStateOf("") }
     val familyState by session.family.state.collectAsState()
     var checked by remember(account.personId) { mutableStateOf(false) }
     LaunchedEffect(account.personId) {
@@ -117,6 +119,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
         LaunchedEffect(Unit) {
             saved = Tab.HOME.name
             moreRoute = ""
+            giftsRoute = ""
         }
         NewFamilyScreen(session, account, current.notice)
         return
@@ -127,12 +130,18 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     }
     val tab = Tab.fromSaved(saved)
     val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
-    backHandler(inMore || tab != Tab.HOME) {
-        if (inMore) moreRoute = MoreRoutes.up(moreRoute) else saved = Tab.HOME.name
+    val inGifts = tab == Tab.GIFTS && giftsRoute.isNotEmpty()
+    backHandler(inMore || inGifts || tab != Tab.HOME) {
+        when {
+            inMore -> moreRoute = MoreRoutes.up(moreRoute)
+            inGifts -> giftsRoute = ""
+            else -> saved = Tab.HOME.name
+        }
     }
     AppShell(selected = tab, onSelect = { saved = it.name }) { shown ->
         when (shown) {
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
+            Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it })
             else -> EmptyTab(shown)
         }
     }

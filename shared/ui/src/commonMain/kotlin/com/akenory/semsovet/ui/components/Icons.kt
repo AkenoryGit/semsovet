@@ -30,6 +30,12 @@ object Icons {
     val Calendar = outline("Даты", rect(4f, 5f, 16f, 15f, 2f), "M4 10h16", "M8 3v4M16 3v4")
     val Gift = outline("Подарок", rect(5f, 11f, 14f, 9f, 1.5f), rect(3f, 7f, 18f, 4f, 1f), "M12 7v13", "M12 7c-1.5-3.5-5.5-3-4.5 0M12 7c1.5-3.5 5.5-3 4.5 0")
     val Star = outline("Праздник", "M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6-5-2.7-5 2.7 1.2-5.6L4 9.6l5.6-.6z")
+    val Grip = outline(
+        "Перетащить",
+        circle(9f, 6f, 0.6f), circle(15f, 6f, 0.6f), circle(9f, 12f, 0.6f), circle(15f, 12f, 0.6f), circle(9f, 18f, 0.6f), circle(15f, 18f, 0.6f),
+        width = 2.4f,
+    )
+    val Plus = outline("Добавить", "M12 5v14M5 12h14")
     val Link = outline("Ссылка", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
 
     /** Окружность как путь: два полукруга дугами. */

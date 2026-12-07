@@ -10,6 +10,7 @@ import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.db.PhoneData
+import com.akenory.semsovet.data.gifts.GiftsRepo
 import com.akenory.semsovet.data.net.ApiError
 import com.akenory.semsovet.data.net.SemsovetApi
 import com.akenory.semsovet.data.sync.LocalStore
@@ -61,6 +62,9 @@ class Session(
 
     /** Семья вошедшего (шаг 1.8а): состав, приглашения, выход и удаление. */
     val family: FamilyRepo = FamilyRepo(this, box)
+
+    /** Подарки (этап 2): желания, позже — тайное. */
+    val gifts: GiftsRepo = GiftsRepo(this)
 
     /** «Получить код»: письмо на [email]. Неверный адрес до сервера не уходит. */
     suspend fun requestCode(email: String): Outcome<CodeRequested> {

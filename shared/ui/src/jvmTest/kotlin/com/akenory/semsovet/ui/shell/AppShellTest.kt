@@ -51,11 +51,11 @@ class AppShellTest {
     fun tabsSwitch() = runComposeUiTest {
         showApp(TestPhone())
 
-        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
 
-        onNodeWithTag(tabTag(Tab.GIFTS)).assertIsSelected()
+        onNodeWithTag(tabTag(Tab.SHOP)).assertIsSelected()
         onNodeWithTag(tabTag(Tab.HOME)).assertIsNotSelected()
-        onNodeWithText("Здесь будут подарки").assertExists()
+        onNodeWithText("Здесь будут покупки").assertExists()
     }
 
     @Test
