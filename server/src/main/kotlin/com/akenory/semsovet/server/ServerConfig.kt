@@ -1,6 +1,7 @@
 package com.akenory.semsovet.server
 
 import com.akenory.semsovet.core.wire.AppVersion
+import com.akenory.semsovet.core.wire.FileRules
 import com.akenory.semsovet.core.wire.Platform
 
 /**
@@ -27,10 +28,15 @@ data class ServerConfig(
     /** Ящик для писем; null — письма не отправляются. */
     val smtp: SmtpSettings? = null,
     val minVersions: Map<Platform, AppVersion> = emptyMap(),
+    /** Папка файлов семей (шаг 2.2): её служба пишет сама (`ReadWritePaths` в semsovet.service). */
+    val filesDir: String = DEFAULT_FILES_DIR,
+    /** Место одной семьи на сервере, байт. */
+    val familyQuota: Long = FileRules.FAMILY_QUOTA,
 ) {
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8100
+        const val DEFAULT_FILES_DIR = "/var/lib/semsovet/files"
 
         /** Все ошибки сразу, а не по одной: на сервере каждый запуск — это перезапуск службы. */
         fun fromEnv(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -72,6 +78,12 @@ data class ServerConfig(
                 }
                 platform to version
             }.toMap()
+            val quotaGb = value(FAMILY_QUOTA_GB)?.let { text ->
+                text.toIntOrNull()?.takeIf { it in 1..1000 } ?: run {
+                    problems += "$FAMILY_QUOTA_GB — не число гигабайт от 1 до 1000: $text"
+                    null
+                }
+            }
             if (problems.isNotEmpty()) throw IllegalArgumentException("Настройки сервера: ${problems.joinToString("; ")}")
             return ServerConfig(
                 dbUrl = dbUrl!!,
@@ -81,6 +93,8 @@ data class ServerConfig(
                 port = port ?: DEFAULT_PORT,
                 smtp = smtp,
                 minVersions = minVersions,
+                filesDir = value(FILES_DIR) ?: DEFAULT_FILES_DIR,
+                familyQuota = quotaGb?.let { it * 1024L * 1024 * 1024 } ?: FileRules.FAMILY_QUOTA,
             )
         }
 
@@ -97,13 +111,15 @@ data class ServerConfig(
         const val MAIL_FROM = "SEMSOVET_MAIL_FROM"
         const val MIN_ANDROID = "SEMSOVET_MIN_ANDROID"
         const val MIN_IOS = "SEMSOVET_MIN_IOS"
+        const val FILES_DIR = "SEMSOVET_FILES_DIR"
+        const val FAMILY_QUOTA_GB = "SEMSOVET_FAMILY_QUOTA_GB"
     }
 
     /** Без паролей: строка попадает в журнал службы. */
     override fun toString(): String {
         val mail = smtp?.toString() ?: "почта не настроена"
         val min = minVersions.entries.joinToString(", ") { "${it.key.wire} ≥ ${it.value}" }.ifEmpty { "любые версии" }
-        return "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port, $mail, $min)"
+        return "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port, $mail, $min, файлы $filesDir, на семью ${familyQuota / (1024 * 1024 * 1024)} ГБ)"
     }
 }
 

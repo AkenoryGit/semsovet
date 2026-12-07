@@ -2,6 +2,8 @@ package com.akenory.semsovet.server
 
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.wire.AppVersion
+import com.akenory.semsovet.core.wire.FilePaths
+import com.akenory.semsovet.core.wire.FileRules
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.core.wire.SyncPaths
 import com.akenory.semsovet.core.wire.WireJson
@@ -18,6 +20,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.path
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
+import java.nio.file.Path
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
@@ -34,12 +37,15 @@ class Services(
     val database: Database,
     val mailer: Mailer = NoMailer,
     val minVersions: Map<Platform, AppVersion> = emptyMap(),
+    fileStore: FileStore = FileStore.temporary(),
+    familyQuota: Long = FileRules.FAMILY_QUOTA,
 ) {
     val logins = Logins()
     val accounts = Accounts()
     val families = Families(accounts)
     val sync = Sync(families)
     val live = Live()
+    val files = FilesService(families, fileStore, familyQuota)
 }
 
 /** Всё приложение сервера: подключается и в службе, и в тестах (`testApplication`). */
@@ -53,7 +59,16 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
     install(AutoHeadResponse)
     install(ContentNegotiation) { json(WireJson) }
     // Запросы входа и семьи — несколько строк JSON; больше — ошибка, а не память службы. Отправке правок — свой предел.
-    install(RequestBodyLimit) { bodyLimit { if (it.request.path() == SyncPaths.PUSH_PATH) SYNC_BODY_BYTES else MAX_BODY_BYTES } }
+    install(RequestBodyLimit) {
+        bodyLimit {
+            when (it.request.path()) {
+                SyncPaths.PUSH_PATH -> SYNC_BODY_BYTES
+                // Файлы (шаг 2.2): общий предел — как у файла сейфа, точный для области проверяет FilesService.
+                FilePaths.FILES_PATH -> FileRules.VAULT_MAX
+                else -> MAX_BODY_BYTES
+            }
+        }
+    }
     // «Есть новое» (шаг 1.9): пинг раз в 30 секунд держит сокет открытым через Caddy и мобильные сети.
     install(WebSockets) {
         pingPeriodMillis = 30_000
@@ -67,6 +82,7 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
         auth(services)
         family(services)
         sync(services)
+        files(services)
         pages()
     }
 }
@@ -102,13 +118,17 @@ fun main() {
         exitProcess(1)
     }
     log.info("Схема базы — версия ${database.schemaVersion}")
-    val services = Services(database, config.mailer(), config.minVersions)
+    val services = Services(database, config.mailer(), config.minVersions, FileStore(Path.of(config.filesDir)), config.familyQuota)
     // Чистка — при запуске и раз в час: аккаунты, чьё удаление подошло (01-family п. 1.6), устаревшие приглашения
     // и QR-коды. Отдельный поток: запросы она не задерживает.
     Executors.newSingleThreadScheduledExecutor { Thread(it, "semsovet-purge").apply { isDaemon = true } }.scheduleWithFixedDelay({
         try {
             val deleted = services.families.purge(database)
             if (deleted > 0) log.info("Чистка: удалено аккаунтов: $deleted")
+            // Файлы без строки в базе: семью удалили или загрузка оборвалась.
+            val known = database.txBlocking { c -> c.query("SELECT id FROM file") { it.getString(1) }.toSet() }
+            val swept = services.files.store.sweep(known::contains)
+            if (swept > 0) log.info("Чистка: удалено файлов без хозяина: $swept")
         } catch (e: Exception) {
             log.error("Чистка не удалась", e)
         }

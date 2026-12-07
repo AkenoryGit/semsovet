@@ -119,8 +119,11 @@ object ErrorCodes {
     /** Имя или название пустое либо слишком длинное. */
     const val INVALID_NAME = "invalid_name"
 
-    /** Предел семьи: людей или приглашений. */
+    /** Предел семьи: людей, приглашений или места для файлов. */
     const val LIMIT = "limit"
+
+    /** Файла нет или он не виден спрашивающему (шаг 2.2) — для телефона одно и то же. */
+    const val FILE_NOT_FOUND = "file_not_found"
     const val BAD_REQUEST = "bad_request"
     const val NO_CLIENT = "no_client"
     const val TOO_LARGE = "too_large"

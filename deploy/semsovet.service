@@ -19,9 +19,10 @@ ExecStart=/opt/semsovet/java -Xmx256m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC 
 SuccessExitStatus=143
 Restart=always
 RestartSec=5
-# Урезанные права: служба только читает свои файлы и ходит в сеть. Папку файлов семьи добавит этап 2.
+# Урезанные права: служба читает свои файлы, ходит в сеть и пишет только в папку файлов семей (шаг 2.2).
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/semsovet/files
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -12,6 +12,8 @@ Ktor 3, Java 21, PostgreSQL 16 + Flyway (`docs/architecture.md` п. 6). Один
 | `SEMSOVET_HOST`, `SEMSOVET_PORT` | Где слушать, по умолчанию `127.0.0.1:8100` |
 | `SEMSOVET_SMTP_HOST`, `_PORT` (465), `_TLS` (`ssl`, `starttls`, `none`; по умолчанию по порту), `_USER`, `_PASSWORD`, `SEMSOVET_MAIL_FROM` | Ящик для писем с кодами — ящик Планово на Mail.ru. Нет ящика — `/auth/code` отвечает `mail_disabled` |
 | `SEMSOVET_MIN_ANDROID`, `SEMSOVET_MIN_IOS` | Самая старая версия приложения («0.1.42»); старее — 426 `update_required` «Обновите Семсовет». Не заданы — любая |
+| `SEMSOVET_FILES_DIR` | Папка файлов семей (шаг 2.2); по умолчанию `/var/lib/semsovet/files` — её создаёт `deploy/setup.sh`, служба пишет только туда |
+| `SEMSOVET_FAMILY_QUOTA_GB` | Место одной семьи под файлы, ГБ (1–1000); по умолчанию 5 |
 
 ## Запросы
 
@@ -92,6 +94,18 @@ Ktor 3, Java 21, PostgreSQL 16 + Flyway (`docs/architecture.md` п. 6). Один
 
 Устройство: `Sync.kt` (обмен, «есть новое», адреса), `Journal.kt` (журнал); правила — `core/sync`, JSON — `core/wire/Sync.kt`.
 
+### Файлы (шаг 2.2, `docs/architecture.md` п. 4)
+
+| Запрос | Что |
+| --- | --- |
+| `POST /files?scope=<область>` | Тело — сам файл (`Content-Type` — `image/jpeg`, `image/webp`, `image/png`, `image/heic`, `application/pdf`, иначе отдаётся как `application/octet-stream`); ответ `FileRef`: `id`, `size`, `sha256`. 403 — писать в область нельзя, 413 — больше 20 МБ (сейф — 100 МБ), 409 `limit` — место семьи кончилось |
+| `GET /files/<id>` | Файл с `Cache-Control: private, max-age=31536000, immutable` и `ETag` = SHA-256; 404 `file_not_found` — нет, чужой семьи или область не видна |
+
+- **Тайна подарков:** файл из `gift:<человек>` этому человеку не отдаётся и положить его туда он не может (`FilesTest`).
+- Файл сначала пишется во временный (`.tmp`) с подсчётом размера и хэша, потом переезжает на место и получает строку в `file`. Ежечасная чистка стирает файлы без строки старше часа.
+
+Устройство: `Files.kt` (`FileStore` — папка, `FilesService` — права и место, маршруты); пределы и `FileRef` — `core/wire/Files.kt`.
+
 ### Страницы по ссылкам
 
 - `GET /i/{code}` — «Вас зовут в Семсовет»: APK из «Последней сборки», TestFlight для iPhone, кнопка «Открыть в Семсовете» (`semsovet://i/<код>`). Действует ли код и что за семья, страница не говорит: ссылку открывают и роботы мессенджеров для превью.
@@ -104,4 +118,4 @@ Ktor 3, Java 21, PostgreSQL 16 + Flyway (`docs/architecture.md` п. 6). Один
 
 ## Тесты
 
-`./gradlew :server:test` — на настоящем PostgreSQL 16, адрес в `SEMSOVET_TEST_DB_URL` (`CLAUDE.md` → «Сборка»). Почта в тестах входа — в памяти (`AuthTest`), письмо целиком — через поддельный SMTP (`SmtpTest`). Семья — `FamilyTest`: каждая роль, приглашения, QR-вход, выход, удаление семьи и аккаунта, права на области. Обмен — `SyncTest`: отправка и выдача, тайна подарков, страницы со скрытыми правками, отказы, «есть новое».
+`./gradlew :server:test` — на настоящем PostgreSQL 16, адрес в `SEMSOVET_TEST_DB_URL` (`CLAUDE.md` → «Сборка»). Почта в тестах входа — в памяти (`AuthTest`), письмо целиком — через поддельный SMTP (`SmtpTest`). Семья — `FamilyTest`: каждая роль, приглашения, QR-вход, выход, удаление семьи и аккаунта, права на области. Обмен — `SyncTest`: отправка и выдача, тайна подарков, страницы со скрытыми правками, отказы, «есть новое». Файлы — `FilesTest`: загрузка и отдача, тайна подарков, права, место семьи, чистка.

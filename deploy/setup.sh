@@ -127,6 +127,8 @@ systemctl enable semsovet.service >/dev/null 2>&1
 systemctl enable --now semsovet-backup.timer >/dev/null 2>&1
 # Сторож сервера (шаг 1.6а): раз в 5 минут и сводка в воскресенье вечером; замеры — в /var/lib/semsovet/watch.
 install -d -m 755 /var/lib/semsovet /var/lib/semsovet/watch
+# Файлы семей (шаг 2.2): фото желаний, позже — сейф. Пишет только служба, читать другим нельзя.
+install -d -m 750 -o semsovet -g semsovet /var/lib/semsovet/files
 systemctl enable --now semsovet-watch.timer semsovet-watch-weekly.timer >/dev/null 2>&1
 
 step "HTTPS (Caddy)"

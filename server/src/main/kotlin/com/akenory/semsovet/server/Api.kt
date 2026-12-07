@@ -68,6 +68,11 @@ object Errors {
     fun invalidName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите имя — до 40 знаков")
     fun invalidFamilyName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите название семьи — до 60 знаков")
     fun limit(message: String) = ApiException(HttpStatusCode.Conflict, ErrorCodes.LIMIT, message)
+
+    // Файлы (шаг 2.2)
+    fun fileNotFound() = ApiException(HttpStatusCode.NotFound, ErrorCodes.FILE_NOT_FOUND, "Файл не найден")
+    fun fileTooLarge(max: Long) =
+        ApiException(HttpStatusCode.PayloadTooLarge, ErrorCodes.TOO_LARGE, "Файл больше ${max / (1024 * 1024)} МБ")
 }
 
 /**
