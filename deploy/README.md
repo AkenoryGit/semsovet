@@ -59,7 +59,7 @@
 
 **Файлы семьи** (фото, файлы сейфа) в письмо не влезут — их копию решаем, когда появятся файлы (этап 2, `docs/architecture.md`, п. 7).
 
-**Как восстановить** (нужен закрытый ключ; `age` — [age-encryption.org](https://age-encryption.org), на Windows — `age.exe` из релиза):
+**Как восстановить** (нужен закрытый ключ; `age` — [age-encryption.org](https://age-encryption.org), на Mac — `brew install age`):
 
 ```
 # частей несколько — склеить по порядку
