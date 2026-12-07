@@ -1,0 +1,11 @@
+# Сводка — в воскресенье в 19:00 по Тюмени; пропущенная (сервер был выключен) — сразу после включения.
+[Unit]
+Description=Сводка сервера в воскресенье вечером
+
+[Timer]
+OnCalendar=Sun *-*-* 19:00:00 Asia/Yekaterinburg
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

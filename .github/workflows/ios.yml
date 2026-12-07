@@ -1,0 +1,171 @@
+# «Семсовет» для iPhone (шаг 1.2, по образцу Персоналки): на машине Mac GitHub — тесты общего кода на симуляторе
+# iPhone, затем архив приложения, подписанный ключом App Store Connect API. Свой Mac для этого не нужен.
+# Репозиторий открытый — минуты Actions бесплатны: сборка идёт сама при push, если менялось приложение iPhone,
+# общий код или Gradle. В ветках шагов — тесты и архив (проверка, что собирается и подписывается), в TestFlight
+# выгружается сборка из main или по кнопке (Actions → «iPhone» → Run workflow): через 10–30 минут она в TestFlight.
+# Подпись — автоматическая (секреты ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 задаёт автор); без них — только тесты.
+# Ключу нужна роль «Администратор»: с «Менеджером приложения» архив собирается, но выгрузка падает — Apple не даёт
+# ему облачную подпись (Cloud signing permission error), как было у Персоналки и у «Семсовета» 06.12.2026.
+# Номер сборки — число коммитов (фаза «Build Number» в Xcode), версия — MARKETING_VERSION в iosApp/Configuration/Config.xcconfig.
+# Итоги — отметками: «Тесты», «iPhone: собирается», «iPhone: TestFlight» или «iPhone: ошибка» с последними строками ошибок.
+name: iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'ccr-*', 'step-*']
+    paths:
+      - 'iosApp/**'
+      - 'shared/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/ios.yml'
+      - '.github/scripts/revoke_runner_cert.py'
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: Тесты на симуляторе, сборка iPhone и TestFlight
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Код
+        uses: actions/checkout@v7
+        with:
+          # Номер сборки — число коммитов: нужна вся история.
+          fetch-depth: 0
+
+      - name: Ключ App Store Connect
+        id: key
+        shell: bash
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::notice title=iPhone::Нет секретов ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 — только тесты, без архива и TestFlight"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          echo "path=$KEY" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Java 21
+        id: java
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Скачивание Java иногда отвечает 504 (у Персоналки 08.11.2026) — тогда берём Java 21, которая уже стоит на Mac GitHub.
+      - name: Java 21 с машины
+        if: steps.java.outcome == 'failure'
+        shell: bash
+        run: |
+          JH="${JAVA_HOME_21_arm64:-$JAVA_HOME_21_X64}"
+          if [ -z "$JH" ]; then echo "::error title=iPhone: ошибка::Нет Java 21 на машине"; exit 1; fi
+          echo "JAVA_HOME=$JH" >> "$GITHUB_ENV"
+          echo "$JH/bin" >> "$GITHUB_PATH"
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Release-сборке Kotlin/Native мало 3 ГБ из gradle.properties; у машины Mac GitHub — 7 ГБ.
+      - name: Память Gradle
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      # Правила обмена и база телефона (Room, SQLite) — на настоящем iOS: тесты commonTest идут в симуляторе iPhone.
+      # На Linux они идут на JVM и Android, а iOS-часть там только компилируется.
+      - name: Тесты на симуляторе iPhone
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :shared:core:iosSimulatorArm64Test :shared:data:iosSimulatorArm64Test :shared:ui:compileKotlinIosSimulatorArm64 \
+            --continue --console=plain --stacktrace 2>&1 | tee build-log.txt
+
+      - name: Итоги тестов в отметки
+        if: always()
+        shell: bash
+        run: python3 .github/scripts/annotate.py build-log.txt
+
+      - name: Архив
+        id: archive
+        if: steps.key.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Semsovet.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "${{ steps.key.outputs.path }}" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            archive 2>&1 | tee ios-log.txt | grep -E "error:|warning: .*(sign|profile)|\*\* ARCHIVE" || true
+          grep -q "ARCHIVE SUCCEEDED" ios-log.txt
+
+      - name: Выгрузка в TestFlight
+        if: steps.key.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Semsovet.xcarchive" \
+            -exportOptionsPlist iosApp/Configuration/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "${{ steps.key.outputs.path }}" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee -a ios-log.txt | grep -E "error|Upload succeeded|EXPORT" || true
+          grep -q "Upload succeeded" ios-log.txt
+
+      # Xcode на чистой машине каждый раз создаёт новый сертификат разработчика; у Apple их число ограничено —
+      # временный отзывается в конце, даже если сборка упала (как в Персоналке).
+      - name: Отзыв временного сертификата
+        if: always() && steps.key.outputs.ready == 'true'
+        shell: bash
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null \
+            || python3 -m pip install --quiet --user pyjwt cryptography
+          python3 .github/scripts/revoke_runner_cert.py "${{ steps.key.outputs.path }}"
+
+      - name: Итоги сборки в отметки
+        if: always() && steps.key.outputs.ready == 'true'
+        shell: bash
+        run: |
+          INFO="$RUNNER_TEMP/Semsovet.xcarchive/Info.plist"
+          if [ "${{ github.ref }}" != "refs/heads/main" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ] && grep -q "ARCHIVE SUCCEEDED" ios-log.txt 2>/dev/null; then
+            echo "::notice title=iPhone: собирается::Архив собран и подписан; в TestFlight — из main или по кнопке Run workflow"
+          elif grep -q "Upload succeeded" ios-log.txt 2>/dev/null; then
+            VERSION=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" "$INFO")
+            BUILD=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" "$INFO")
+            echo "::notice title=iPhone: TestFlight::Сборка $VERSION ($BUILD) выгружена; после обработки Apple (10–30 мин) — в TestFlight"
+          elif [ -f ios-log.txt ]; then
+            ERRORS=$(grep -E "error:|error " ios-log.txt 2>/dev/null | grep -v "^\s*$" | sort -u | tail -15)
+            if grep -q "maximum number of certificates" ios-log.txt 2>/dev/null; then
+              ERRORS="Лимит сертификатов разработчика: отзовите старые «Apple Development» на developer.apple.com → Certificates и перезапустите сборку."$'\n'"$ERRORS"
+            fi
+            if grep -q "Cloud signing permission error" ios-log.txt 2>/dev/null; then
+              ERRORS="Ключу App Store Connect нужна роль «Администратор»: «Менеджеру приложения» Apple не даёт облачную подпись для TestFlight. Новый ключ — в секреты ASC_KEY_ID и ASC_KEY_P8 (iosApp/README.md)."$'\n'"$ERRORS"
+            fi
+            ERRORS="${ERRORS//'%'/'%25'}"
+            ERRORS="${ERRORS//$'\n'/'%0A'}"
+            echo "::error title=iPhone: ошибка::${ERRORS:-нет журнала сборки}"
+          fi
+          rm -f "${{ steps.key.outputs.path }}"

@@ -1,0 +1,12 @@
+# Каждый день в 03:50 по Тюмени — после копии Персоналки (03:30), чтобы два дампа не шли разом;
+# пропущенный запуск (сервер был выключен) — сразу после включения.
+[Unit]
+Description=Ночная копия базы «Семсовета» в 03:50 по Тюмени
+
+[Timer]
+OnCalendar=*-*-* 03:50:00 Asia/Yekaterinburg
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

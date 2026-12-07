@@ -1,0 +1,9 @@
+# Недельная сводка сервера письмом (шаг 1.6а, architecture.md п. 6.1): пик памяти и минимум свободной, диск,
+# базы, копии, версии, перезапуски, тревоги недели и как меняется свободная память от недели к неделе.
+[Unit]
+Description=Сводка сервера за неделю
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/semsovet/bin/watch.py weekly
+TimeoutStartSec=4min

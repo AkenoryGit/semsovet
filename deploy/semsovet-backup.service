@@ -1,0 +1,14 @@
+# Ночная копия базы «Семсовета» (architecture.md п. 7): /etc/systemd/system/semsovet-backup.service, кладёт deploy/setup.sh.
+# Запускает semsovet-backup.timer; вручную — systemctl start semsovet-backup (проба восстановления — по воскресеньям).
+# От root: дамп — от postgres, копии — в /var/backups/semsovet (только root), пароль ящика — в /etc/semsovet/semsovet.env.
+[Unit]
+Description=Ночная копия базы «Семсовета»
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/semsovet/bin/backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h

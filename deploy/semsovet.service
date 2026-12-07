@@ -1,0 +1,36 @@
+# Служба сервера «Семсовета» (architecture.md п. 6): /etc/systemd/system/semsovet.service, кладёт deploy/setup.sh.
+# Отдельно от Планово и Персоналки: свой пользователь, своя база, свой порт 8100; Java — не больше 256 МБ.
+[Unit]
+Description=Сервер «Семсовета»
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+# Пять падений за 10 минут — systemd перестаёт перезапускать, semsovet-alert.service пишет письмо.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=semsovet-alert.service
+
+[Service]
+User=semsovet
+Group=semsovet
+EnvironmentFile=/etc/semsovet/semsovet.env
+# /opt/semsovet/java — ссылка на Java 21 (setup.sh).
+ExecStart=/opt/semsovet/java -Xmx256m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -Xss512k -jar /opt/semsovet/current/semsovet-server.jar
+# 143 — обычная остановка Java по SIGTERM.
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+# Урезанные права: служба только читает свои файлы и ходит в сеть. Папку файлов семьи добавит этап 2.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=450M
+
+[Install]
+WantedBy=multi-user.target

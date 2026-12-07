@@ -1,0 +1,324 @@
+# Выкладка сервера «Семсовета» на VPS Планово (шаг 1.6, architecture.md п. 6) — по образцу Персоналки.
+# Тесты и jar — «Сборка» (build.yml) в main. Здесь: «Проверка установки» — deploy/setup.sh, переключение версий и
+# ночная копия базы на чистой Ubuntu 24.04 рядом с поддельными сайтами Планово и Персоналки, потом «Выкладка» —
+# по SSH от root (секреты SEMSOVET_SERVER и SEMSOVET_SSH_KEY): setup.sh ставит или обновляет пользователя, базу,
+# службу и блок Caddy, server.sh включает новую версию; не ответила на /health — сервер сам возвращает прежнюю.
+# Без секретов выкладка пропускается. Проверка установки идёт и в ветках, где менялись deploy/ или этот файл.
+name: Выкладка сервера
+
+on:
+  workflow_run:
+    workflows: ["Сборка"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOMAIN: semsovet.planovo-app.ru
+
+jobs:
+  setup-check:
+    name: Проверка установки
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Код
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # После «Сборки» в main — тот самый jar, который пойдёт на сервер. В ветке и по кнопке — свой: «Сборка»
+      # ветки идёт одновременно с этой проверкой, её jar может быть ещё не готов.
+      - name: Java 21
+        if: github.event_name != 'workflow_run'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Gradle
+        if: github.event_name != 'workflow_run'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Файл сервера
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = workflow_run ]; then
+            gh release download latest-build --pattern semsovet-server.jar
+          else
+            ./gradlew :server:serverJar --console=plain
+            cp server/build/libs/semsovet-server.jar .
+          fi
+          VERSION=$(unzip -p semsovet-server.jar META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Implementation-Version: //p')
+          [[ "$VERSION" =~ ^0\.1\.[0-9]+$ ]] || { echo "::error title=Проверка установки::Нет номера версии в semsovet-server.jar"; exit 1; }
+          echo "N=${VERSION#0.1.}" >> "$GITHUB_ENV"
+
+      - name: Установка рядом с Планово и Персоналкой, переключение, откат, копия
+        run: |
+          set -euxo pipefail
+          # Здесь нарочно ломаются версия, откат и копия — их ошибки не выносятся в итоги, чтобы не путать с выкладкой.
+          # Упадёт сама проверка — шаг всё равно красный, журналы служб покажет следующий шаг.
+          STOP=$(openssl rand -hex 16)
+          echo "::stop-commands::$STOP"
+          # Как на VPS: Caddy уже стоит, в Caddyfile — сайт Планово со строкой import, в sites/ — сайт Персоналки.
+          sudo apt-get install -y -qq --no-install-recommends caddy >/dev/null
+          planovo_caddyfile() {
+            printf '%s\n' 'planovo.test {' '	tls internal' '	respond "planovo"' '}' 'import /etc/caddy/sites/*.caddy' \
+              | sudo tee /etc/caddy/Caddyfile >/dev/null
+          }
+          planovo_caddyfile
+          sudo install -d -m 755 /etc/caddy/sites
+          printf '%s\n' 'trener.test {' '	tls internal' '	respond "trener"' '}' | sudo tee /etc/caddy/sites/trener.caddy >/dev/null
+          sudo systemctl reload caddy
+          # Ящик Планово на сервере — как его пишет setup.sh Планово.
+          sudo install -d -m 755 /etc/planovo
+          printf '%s\n' 'MAIL_USER="box@mail.ru"' 'MAIL_PASSWORD="planovo-pass"' 'SMTP_HOST="smtp.mail.ru"' 'SMTP_PORT=""' 'ALERT_EMAIL="admin@example.ru"' \
+            | sudo tee /etc/planovo/ops.env >/dev/null
+          sudo chmod 600 /etc/planovo/ops.env
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh
+          sudo grep -qx 'SEMSOVET_SMTP_PASSWORD="planovo-pass"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_SMTP_USER="box@mail.ru"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_SMTP_HOST="smtp.mail.ru"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_MAIL_FROM="Семсовет <box@mail.ru>"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_ADMIN_EMAIL="admin@example.ru"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_PORT="8100"' /etc/semsovet/semsovet.env
+          sudo install -d /opt/semsovet/releases/$N
+          sudo install -m 644 semsovet-server.jar /opt/semsovet/releases/$N/
+          sudo /opt/semsovet/bin/server.sh switch $N
+          # Ответ через Caddy по поддомену: ok и нужная версия (ответ — в переменную, чтобы grep -q не обрывал curl).
+          health() {
+            local body
+            body=$(curl -fsSk --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/health")
+            grep -qx ok <<<"$body" && grep -qx "версия 0.1.$1" <<<"$body"
+          }
+          neighbours() {
+            test "$(curl -fsSk --resolve planovo.test:443:127.0.0.1 https://planovo.test)" = planovo
+            test "$(curl -fsSk --resolve trener.test:443:127.0.0.1 https://trener.test)" = trener
+          }
+          health $N
+          neighbours
+          # Повторная установка ничего не ломает: тот же пароль базы, одна строка import, сервер отвечает.
+          PASS=$(sudo cat /etc/semsovet/db-password)
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh
+          test "$(sudo cat /etc/semsovet/db-password)" = "$PASS"
+          test "$(grep -cxF 'import /etc/caddy/sites/*.caddy' /etc/caddy/Caddyfile)" = 1
+          health $N
+          neighbours
+          # Выкладка Планово переписывает Caddyfile целиком (со строкой import) — сайт «Семсовета» остаётся.
+          planovo_caddyfile
+          sudo systemctl reload caddy
+          health $N
+          neighbours
+          # Caddyfile без строки import (старый setup.sh Планово) — setup.sh дописывает её сам.
+          printf '%s\n' 'planovo.test {' '	tls internal' '	respond "planovo"' '}' | sudo tee /etc/caddy/Caddyfile >/dev/null
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh
+          health $N
+          neighbours
+          # Версия, которая не ответила своим номером, не остаётся: сервер возвращает прежнюю и помечает её упавшей.
+          M=$((N + 1))
+          sudo install -d /opt/semsovet/releases/$M
+          sudo install -m 644 semsovet-server.jar /opt/semsovet/releases/$M/
+          if sudo SEMSOVET_WAIT=20 /opt/semsovet/bin/server.sh switch $M; then echo "упавшая версия осталась" >&2; exit 1; fi
+          test "$(readlink -f /opt/semsovet/current)" = /opt/semsovet/releases/$N
+          test -f /opt/semsovet/releases/$M/failed
+          health $N
+          # Откатываться некуда — откат честно говорит об этом.
+          if sudo /opt/semsovet/bin/server.sh rollback; then echo "откат без версии старше" >&2; exit 1; fi
+          # Секреты: настройки — root и служба, пароль базы — только root; к базе semsovet чужие роли не подключаются.
+          test "$(sudo stat -c '%a %U:%G' /etc/semsovet/semsovet.env)" = "640 root:semsovet"
+          test "$(sudo stat -c '%a %U' /etc/semsovet/db-password)" = "600 root"
+          sudo -u postgres psql -qc "CREATE ROLE stranger LOGIN"
+          test "$(sudo -u postgres psql -tAc "SELECT has_database_privilege('stranger', 'semsovet', 'CONNECT')")" = f
+          # Служба не выше своего потолка памяти.
+          systemctl show semsovet -p MemoryMax | grep -qx 'MemoryMax=471859200'
+          # Письмо о падениях без planovo-alert — только запись в журнал, не ошибка.
+          sudo systemctl start semsovet-alert.service
+          systemctl is-enabled semsovet caddy postgresql semsovet-backup.timer
+          # Ночная копия: чистка ящика на поддельном IMAP, затем копия с пробой — письма файлами, тестовым
+          # ключом age, частями по 4 КБ; склеенные вложения расшифровываются и читаются pg_restore.
+          python3 -I deploy/test_backup_mail.py
+          test "$(sudo cat /opt/semsovet/bin/backup.pub)" = "$(cat deploy/backup.pub)"
+          sudo -u postgres psql -d semsovet -qc "INSERT INTO change_log (scope, entity, record_id, field, value, hlc, author) SELECT 'family', 'person', 'id-' || g, 'name', repeat(E'строка\n\t', 500), 'hlc', 'pasha' FROM generate_series(1, 20) g"
+          age-keygen -o backup.key 2>/dev/null
+          age-keygen -y backup.key > backup-check.pub
+          sudo SEMSOVET_BACKUP_KEY="$PWD/backup-check.pub" SEMSOVET_BACKUP_PART=4096 SEMSOVET_BACKUP_OUTBOX=/tmp/outbox \
+            /opt/semsovet/bin/backup.sh --probe | tee backup.log
+          grep -q '^КОПИЯ: .*проба — прошла' backup.log
+          sudo grep -qP '\tok\t' /var/lib/semsovet/backup-status
+          sudo ls /var/backups/semsovet/ | grep -qx 'semsovet-.*\.dump\.age'
+          test "$(sudo stat -c '%a %U' /var/backups/semsovet)" = "700 root"
+          sudo -u postgres psql -lqt | cut -d'|' -f1 | grep -qw semsovet_probe && { echo "временная база осталась" >&2; exit 1; }
+          sudo chmod -R a+r /tmp/outbox
+          python3 -I - /tmp/outbox parts <<'PY'
+          import email, email.policy, os, sys
+          src, dst = sys.argv[1], sys.argv[2]
+          os.makedirs(dst)
+          files = sorted(os.listdir(src))
+          assert len(files) > 1, files
+          for name in files:
+              m = email.message_from_binary_file(open(os.path.join(src, name), "rb"), policy=email.policy.default)
+              assert m["To"] == "box@mail.ru" and "[semsovet-backup]" in m["Subject"], (m["To"], m["Subject"])
+              for a in m.iter_attachments():
+                  open(os.path.join(dst, a.get_filename()), "wb").write(a.get_content())
+          PY
+          cat parts/* | age --decrypt --identity backup.key > restored.dump
+          pg_restore --list restored.dump | grep -q 'TABLE DATA public change_log'
+          # Сбой (ключ испорчен) — письмо администратору и «ошибка» в отметке.
+          echo nonsense > bad.pub
+          sudo rm -rf /tmp/outbox
+          if sudo SEMSOVET_BACKUP_KEY="$PWD/bad.pub" SEMSOVET_BACKUP_OUTBOX=/tmp/outbox /opt/semsovet/bin/backup.sh; then echo "сбой не замечен" >&2; exit 1; fi
+          sudo grep -qP '\tошибка\tшифрование$' /var/lib/semsovet/backup-status
+          sudo grep -qx 'To: admin@example.ru' /tmp/outbox/001.eml
+          test "$(sudo ls /var/backups/semsovet | wc -l)" = 1
+          # Сторож (шаг 1.6а): тесты на поддельном сервере, затем на этой машине — искусственная нехватка памяти
+          # (порог выше свободной памяти) и настоящее убийство из-за памяти; письма — в поддельный ящик planovo-alert.
+          python3 -I deploy/test_watch.py
+          systemctl is-enabled semsovet-watch.timer semsovet-watch-weekly.timer
+          systemctl is-active semsovet-watch.timer
+          printf '%s\n' '#!/bin/sh' 'printf "Тема: %s\n%s\n----\n" "$1" "$2" >> /tmp/mailbox' | sudo tee /usr/local/bin/planovo-alert >/dev/null
+          sudo chmod 755 /usr/local/bin/planovo-alert
+          sudo systemctl start semsovet-watch.service
+          sudo journalctl -u semsovet-watch -n 3 --no-pager -o cat
+          sudo test -s /var/lib/semsovet/watch/samples.jsonl
+          # «! команда» под set -e не останавливает проверку — поэтому if.
+          if grep -q 'Тема: Сервер: свободно' /tmp/mailbox 2>/dev/null; then echo "ложная тревога о памяти" >&2; exit 1; fi
+          watchdog() { sudo SEMSOVET_WATCH_DIR=/tmp/watch-check "$@" python3 -I /opt/semsovet/bin/watch.py check; }
+          T=$(( $(date +%s) - 1800 ))
+          watchdog SEMSOVET_WATCH_NOW=$T SEMSOVET_WATCH_MEM_MB=1000000
+          if grep -q 'Тема: Сервер: свободно' /tmp/mailbox 2>/dev/null; then echo "тревога раньше 10 минут" >&2; exit 1; fi
+          watchdog SEMSOVET_WATCH_NOW=$((T + 660)) SEMSOVET_WATCH_MEM_MB=1000000
+          grep -q '^Тема: Сервер: свободно [0-9]* МБ памяти уже 11 минут$' /tmp/mailbox
+          grep -q '^Больше всего памяти у процессов:$' /tmp/mailbox
+          watchdog SEMSOVET_WATCH_NOW=$((T + 900))
+          grep -qx 'Тема: Сервер: снова в порядке — памяти хватает' /tmp/mailbox
+          # Настоящее убийство: процесс в группе с потолком 64 МБ просит 512 МБ — ядро убивает его.
+          sudo systemd-run --quiet --wait --collect -p MemoryMax=64M -p MemorySwapMax=0 \
+            python3 -c 'b = bytearray(512 * 1024 * 1024)' && { echo "процесс не убит" >&2; exit 1; } || true
+          sleep 2
+          watchdog
+          grep -q '^Тема: Сервер: ядро убило процесс из-за нехватки памяти (за последний час — [0-9]*)$' /tmp/mailbox
+          sudo SEMSOVET_WATCH_DIR=/tmp/watch-check python3 -I /opt/semsovet/bin/watch.py weekly | tee weekly.txt
+          grep -q '^Тема: Сервер: сводка за неделю — свободной памяти не меньше [0-9]* МБ$' /tmp/mailbox
+          grep -q '^Версии: Семсовет 0.1.' weekly.txt
+          grep -q '^Копия базы, Семсовет: ' weekly.txt
+          grep -q 'semsovet — [0-9]* МБ' weekly.txt
+          echo "::$STOP::"
+          echo "::notice title=Проверка установки::установка, повтор, сайты Планово и Персоналки рядом, автоматический откат упавшей версии, ночная копия с пробой и письмо о её сбое, сторож: нехватка памяти, убийство из-за памяти, «снова в порядке» и недельная сводка — всё как надо"
+
+      - name: Журнал при ошибке
+        if: failure()
+        run: |
+          for unit in semsovet caddy postgresql; do
+            body=$(sudo journalctl -u "$unit" -n 25 --no-pager 2>&1 | sed 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Журнал $unit::$body"
+          done
+
+  deploy:
+    name: Выкладка
+    needs: setup-check
+    # Из main: после зелёной «Сборки» или кнопкой Run workflow (первая выкладка — сразу после того, как добавлены секреты).
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Одна выкладка или откат за раз; начатую не прерывать — иначе сервер останется между версиями.
+    concurrency:
+      group: server
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Код
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Сервер из «Последней сборки»
+        run: |
+          WANT="${{ github.event.workflow_run.head_sha }}"
+          TARGET=$(gh release view latest-build --json targetCommitish --jq .targetCommitish)
+          if [ -n "$WANT" ] && [ "$TARGET" != "$WANT" ]; then
+            echo "::notice title=Выкладка::В «Последней сборке» уже более новый коммит ${TARGET::7} — его выложит своя выкладка"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          gh release download latest-build --pattern semsovet-server.jar
+          VERSION=$(unzip -p semsovet-server.jar META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Implementation-Version: //p')
+          [[ "$VERSION" =~ ^0\.1\.[0-9]+$ ]] || { echo "::error title=Выкладка::Нет номера версии в semsovet-server.jar"; exit 1; }
+          echo "N=${VERSION#0.1.}" >> "$GITHUB_ENV"
+
+      - name: Установка и переключение версии
+        if: env.SKIP != '1'
+        env:
+          HOST: ${{ secrets.SEMSOVET_SERVER }}
+          SSH_KEY: ${{ secrets.SEMSOVET_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "::notice title=Выкладка::сервер ещё не подключён (нет секретов SEMSOVET_SERVER и SEMSOVET_SSH_KEY) — пропускаю"
+            exit 0
+          fi
+          set -euo pipefail
+          HOST=$(printf '%s' "$HOST" | tr -d '[:space:]')
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          OPTS=(-i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+          tar -czf deploy.tar.gz deploy
+          scp "${OPTS[@]}" semsovet-server.jar deploy.tar.gz "root@$HOST:/root/"
+          if ! ssh "${OPTS[@]}" "root@$HOST" "set -e
+            rm -rf /root/semsovet-deploy && mkdir /root/semsovet-deploy
+            tar -xzf /root/deploy.tar.gz -C /root/semsovet-deploy
+            SEMSOVET_DOMAIN=$DOMAIN bash /root/semsovet-deploy/deploy/setup.sh
+            install -d /opt/semsovet/releases/$N
+            install -m 644 /root/semsovet-server.jar /opt/semsovet/releases/$N/semsovet-server.jar
+            rm -f /root/semsovet-server.jar /root/deploy.tar.gz
+            /opt/semsovet/bin/server.sh switch $N
+            # Первая копия базы — сразу, с пробой восстановления; дальше — таймер в 03:50.
+            [ -s /var/lib/semsovet/backup-status ] || /opt/semsovet/bin/backup.sh --probe || true" 2>&1 | tee deploy.log; then
+            rm -f ~/.ssh/deploy
+            body=$(tail -25 deploy.log | sed 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Выкладка не удалась::$body"
+            exit 1
+          fi
+          rm -f ~/.ssh/deploy
+          # Журнал выкладки из облачной сессии не скачать — главное выносим в итоги сборки.
+          grep '^ИТОГ: ' deploy.log | tail -1 | sed 's/^ИТОГ: /::notice title=Сервер настроен::/' || true
+          grep '^КОПИЯ: ' deploy.log | tail -1 | sed 's/^КОПИЯ: /::notice title=Первая копия базы::/' || true
+          grep '^СБОЙ: ' deploy.log | tail -1 | sed 's/^СБОЙ: /::warning title=Первая копия базы::/' || true
+          echo "CHECK=1" >> "$GITHUB_ENV"
+
+      - name: Снаружи по HTTPS
+        if: env.CHECK == '1'
+        run: |
+          # Первый сертификат Let's Encrypt Caddy получает за десятки секунд.
+          ok=""
+          for _ in $(seq 1 18); do
+            if body=$(curl -fsS --max-time 10 "https://$DOMAIN/health"); then ok=1; break; fi
+            sleep 10
+          done
+          if [ -n "$ok" ]; then
+            echo "$body"
+            echo "::notice title=Выкладка::версия 0.1.$N работает: https://$DOMAIN/health"
+          else
+            echo "::warning title=Выкладка::сервер запущен, но https://$DOMAIN ещё не отвечает — проверьте запись A в DNS (сертификат Caddy получит сам)"
+          fi
+          # Планово и Персоналка на том же сервере — работают как раньше.
+          for site in planovo-app.ru trener.planovo-app.ru; do
+            if curl -fsS --max-time 10 -o /dev/null "https://$site/health"; then
+              echo "::notice title=Соседи::https://$site/health отвечает"
+            else
+              echo "::warning title=Соседи::https://$site/health не отвечает — проверить"
+            fi
+          done

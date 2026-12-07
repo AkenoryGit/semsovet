@@ -1,0 +1,11 @@
+# Сторож сервера (шаг 1.6а, architecture.md п. 6.1): /etc/systemd/system/semsovet-watch.service, кладёт deploy/setup.sh.
+# Раз в 5 минут (semsovet-watch.timer): память, подкачка, диск, убийства из-за памяти, перезапуски и /health
+# Планово, Персоналки и «Семсовета»; тревога письмом. От root: журнал ядра и службы других приложений только читает.
+[Unit]
+Description=Сторож сервера (память, диск, службы)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/semsovet/bin/watch.py check
+Nice=5
+TimeoutStartSec=4min
