@@ -1,0 +1,44 @@
+# Проверка TestFlight: почему Семсовет не ставится на iPhone («не принимает новых тестировщиков» и т. п.).
+# Только читает App Store Connect по ключу API (секреты ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), ничего не меняет:
+# сборки и их состояние, группы и сборки в них, люди и приглашения App Store Connect, тестировщики — и подсказки.
+# Запуск: Actions → «TestFlight: проверка» → Run workflow. Итог — в Summary запуска и отметками.
+# Журнал открытый: имён и почт скрипт не печатает (.github/scripts/testflight_status.py).
+name: "TestFlight: проверка"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'ccr-*', 'step-*']
+    paths:
+      - '.github/workflows/testflight.yml'
+      - '.github/scripts/testflight_status.py'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Сборки, группы и люди TestFlight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Код
+        uses: actions/checkout@v7
+
+      - name: Проверка
+        shell: bash
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::error title=TestFlight::Нет секретов ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8"
+            exit 1
+          fi
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null \
+            || python3 -m pip install --quiet --user pyjwt cryptography
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          python3 .github/scripts/testflight_status.py "$KEY"
