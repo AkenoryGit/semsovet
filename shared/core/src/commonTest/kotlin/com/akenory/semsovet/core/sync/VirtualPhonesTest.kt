@@ -60,7 +60,7 @@ class VirtualPhonesTest {
                     val entity = Entities.all.filter { Entities.scopeKindOf(it) == scope.kind }.random(random)
                     val field = fields.random(random)
                     val value = when {
-                        field == Change.DELETED -> if (random.nextBoolean()) Change.TRUE else null
+                        field == Change.DELETED -> if (random.nextBoolean()) Change.TRUE_TEXT else null
                         random.nextInt(10) == 0 -> null
                         else -> "v${random.nextInt(1000)}"
                     }
@@ -116,7 +116,7 @@ class VirtualPhonesTest {
         anya.sync(server)
         pasha.sync(server)
         time += 1000
-        pasha.edit(Scope.gift("anya"), "vote", "pasha-plaid", "on", Change.TRUE)
+        pasha.edit(Scope.gift("anya"), "vote", "pasha-plaid", "on", Change.TRUE_TEXT)
         pasha.edit(Scope.gift("anya"), "booking", "plaid", "by", "pasha")
         pasha.sync(server)
         listOf(anya, tema, nina).forEach { it.sync(server) }
@@ -216,8 +216,8 @@ class VirtualPhonesTest {
     fun pullSkipsHiddenButMovesCursor() {
         val access = family()
         val log = listOf(
-            Logged(1, Change(Scope.gift("anya"), "vote", "v1", "on", Change.TRUE, Hlc(1, 0, "p"))),
-            Logged(2, Change(Scope.gift("anya"), "vote", "v2", "on", Change.TRUE, Hlc(2, 0, "p"))),
+            Logged(1, Change(Scope.gift("anya"), "vote", "v1", "on", Change.TRUE_TEXT, Hlc(1, 0, "p"))),
+            Logged(2, Change(Scope.gift("anya"), "vote", "v2", "on", Change.TRUE_TEXT, Hlc(2, 0, "p"))),
         )
         val page = SyncRules.pull(log, "anya", access, since = 0)
         assertTrue(page.changes.isEmpty())

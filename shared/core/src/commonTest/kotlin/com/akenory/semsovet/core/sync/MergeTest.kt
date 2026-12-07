@@ -46,7 +46,7 @@ class MergeTest {
     fun deleteIsSoftAndKeepsFields() {
         val state = MergedState()
         state.apply(change("title", "Самокат", 10))
-        state.apply(change(Change.DELETED, Change.TRUE, 20))
+        state.apply(change(Change.DELETED, Change.TRUE_TEXT, 20))
         val key = RecordKey(wish, "wish", "w1")
         assertTrue(state.isDeleted(key))
         assertEquals("Самокат", state.record(key)!!["title"]!!.value)
@@ -56,7 +56,7 @@ class MergeTest {
     fun dropScopeErasesOnlyThatScope() {
         val state = MergedState()
         state.apply(change("title", "Плед", 10))
-        state.apply(Change(Scope.gift("anya"), "vote", "v1", "on", Change.TRUE, Hlc(11, 0, "a")))
+        state.apply(Change(Scope.gift("anya"), "vote", "v1", "on", Change.TRUE_TEXT, Hlc(11, 0, "a")))
         state.dropScope(Scope.gift("anya"))
         assertEquals(setOf(wish), state.scopes)
     }

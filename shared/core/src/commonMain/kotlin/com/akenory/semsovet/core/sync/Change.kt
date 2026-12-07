@@ -9,7 +9,7 @@ data class RecordKey(val scope: Scope, val entity: String, val id: String) {
  * Одна правка одного поля записи — единица журнала и обмена (architecture.md п. 3.3).
  *
  * [value] — значение поля текстом (JSON — с шага 1.9), `null` — поле очищено. Удаление мягкое: поле
- * [DELETED] со значением [TRUE]; остальные поля остаются, поэтому семья может показать «удалено из списка»
+ * [DELETED] со значением [TRUE_TEXT]; остальные поля остаются, поэтому семья может показать «удалено из списка»
  * у забронированного желания (02-gifts п. 2.6).
  */
 data class Change(
@@ -24,7 +24,7 @@ data class Change(
 
     companion object {
         const val DELETED = "deleted"
-        const val TRUE = "true"
+        const val TRUE_TEXT = "true"
 
         /** Имя поля: латиница в нижнем регистре, цифры и «_», до 64 знаков. */
         fun isValidField(field: String): Boolean =
@@ -60,7 +60,7 @@ class MergedState {
 
     fun record(key: RecordKey): Map<String, FieldValue>? = records[key]
 
-    fun isDeleted(key: RecordKey): Boolean = records[key]?.get(Change.DELETED)?.value == Change.TRUE
+    fun isDeleted(key: RecordKey): Boolean = records[key]?.get(Change.DELETED)?.value == Change.TRUE_TEXT
 
     val scopes: Set<Scope> get() = records.keys.mapTo(mutableSetOf()) { it.scope }
 

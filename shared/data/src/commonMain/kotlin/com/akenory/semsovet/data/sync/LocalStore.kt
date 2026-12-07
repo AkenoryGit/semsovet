@@ -49,7 +49,7 @@ class LocalStore private constructor(private val db: SemsovetDatabase, private v
     }
 
     /** Удаление мягкое: запись помечается удалённой, поля остаются (architecture.md п. 3.3). */
-    suspend fun delete(scope: Scope, entity: String, id: String) = edit(scope, entity, id, mapOf(Change.DELETED to Change.TRUE))
+    suspend fun delete(scope: Scope, entity: String, id: String) = edit(scope, entity, id, mapOf(Change.DELETED to Change.TRUE_TEXT))
 
     /** Живые записи вида [entity] в области [scope] — экран обновляется сам после каждой правки и обмена. */
     fun observe(scope: Scope, entity: String): Flow<List<Record>> = dao.observeFields(scope.key, entity).map { records(scope, it) }
@@ -98,7 +98,7 @@ class LocalStore private constructor(private val db: SemsovetDatabase, private v
     private fun records(scope: Scope, rows: List<FieldRow>): List<Record> =
         rows.groupBy { it.id }
             .map { (id, fields) -> Record(RecordKey(scope, fields.first().entity, id), fields.associate { it.field to it.value }) }
-            .filter { it[Change.DELETED] != Change.TRUE }
+            .filter { it[Change.DELETED] != Change.TRUE_TEXT }
 
     companion object {
         /** Открыть данные телефона: при первом запуске телефон получает своё имя для меток правок. */

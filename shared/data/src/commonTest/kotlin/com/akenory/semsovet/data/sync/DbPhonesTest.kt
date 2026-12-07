@@ -80,7 +80,7 @@ class DbPhonesTest {
                     val entity = Entities.all.filter { Entities.scopeKindOf(it) == scope.kind }.random(random)
                     val field = fields.random(random)
                     val value = when {
-                        field == Change.DELETED -> if (random.nextBoolean()) Change.TRUE else null
+                        field == Change.DELETED -> if (random.nextBoolean()) Change.TRUE_TEXT else null
                         random.nextInt(10) == 0 -> null
                         else -> "v${random.nextInt(1000)}"
                     }
@@ -135,10 +135,10 @@ class DbPhonesTest {
         anya.sync.sync()
         pasha.sync.sync()
         time += 1000
-        pasha.store.edit(Scope.gift("anya"), "vote", "pasha-plaid", mapOf("on" to Change.TRUE))
+        pasha.store.edit(Scope.gift("anya"), "vote", "pasha-plaid", mapOf("on" to Change.TRUE_TEXT))
         pasha.store.edit(Scope.gift("anya"), "booking", "plaid", mapOf("by" to "pasha"))
         tema.sync.sync()
-        tema.store.edit(Scope.gift("anya"), "vote", "tema-plaid", mapOf("on" to Change.TRUE))
+        tema.store.edit(Scope.gift("anya"), "vote", "tema-plaid", mapOf("on" to Change.TRUE_TEXT))
         tema.store.edit(Scope.gift("anya"), "gift_comment", "c1", mapOf("text" to "на Озоне дешевле"))
         listOf(pasha, tema, anya, nina, pasha, anya).forEach { it.sync.sync() }
 

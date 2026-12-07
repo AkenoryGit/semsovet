@@ -84,7 +84,7 @@ class AccessTest {
 
     @Test
     fun serverRejectsWrongScopeAndForeignWrites() {
-        fun vote(scope: Scope, wall: Long = 1000) = Change(scope, "vote", "v1", "on", Change.TRUE, Hlc(wall, 0, "x"))
+        fun vote(scope: Scope, wall: Long = 1000) = Change(scope, "vote", "v1", "on", Change.TRUE_TEXT, Hlc(wall, 0, "x"))
         assertNull(SyncRules.check(vote(Scope.gift("anya")), "pasha", access, 1000))
         assertEquals(Rejection.WRONG_SCOPE, SyncRules.check(vote(Scope.wish("anya")), "pasha", access, 1000))
         assertEquals(Rejection.NO_ACCESS, SyncRules.check(vote(Scope.gift("anya")), "anya", access, 1000))
