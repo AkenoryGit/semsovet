@@ -5,6 +5,7 @@ import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.routing.routing
 import kotlin.system.exitProcess
@@ -19,6 +20,8 @@ fun Application.semsovet(database: Database, version: String = serverVersion) {
         // В журнал службы — только код ответа, метод и путь: без тел запросов и данных семьи.
         format { call -> "${call.response.status()}: ${call.request.local.method.value} ${call.request.local.uri.substringBefore('?')}" }
     }
+    // HEAD — тот же ответ, что GET, без тела: UptimeRobot проверяет /health запросом HEAD (без этого — 405).
+    install(AutoHeadResponse)
     monitor.subscribe(ApplicationStopped) { database.close() }
     routing {
         health(version, database)

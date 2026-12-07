@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.call.logging)
+    implementation(libs.ktor.server.auto.head.response)
     implementation(libs.postgresql)
     implementation(libs.hikari)
     implementation(libs.flyway.core)

@@ -337,6 +337,10 @@ jobs:
           if [ -n "$ok" ]; then
             echo "$body"
             echo "::notice title=Выкладка::версия 0.1.$N работает: https://$DOMAIN/health"
+            # UptimeRobot проверяет запросом HEAD — он тоже должен давать 200 (07.12.2026 было 405).
+            if ! curl -fsS --max-time 10 -I -o /dev/null "https://$DOMAIN/health"; then
+              echo "::warning title=Выкладка::на HEAD https://$DOMAIN/health не 200 — UptimeRobot покажет Down"
+            fi
           else
             echo "::warning title=Выкладка::сервер запущен, но https://$DOMAIN ещё не отвечает — проверьте запись A в DNS (сертификат Caddy получит сам)"
           fi
