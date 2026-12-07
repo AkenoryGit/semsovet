@@ -162,7 +162,10 @@ jobs:
               ERRORS="Лимит сертификатов разработчика: отзовите старые «Apple Development» на developer.apple.com → Certificates и перезапустите сборку."$'\n'"$ERRORS"
             fi
             if grep -q "Cloud signing permission error" ios-log.txt 2>/dev/null; then
-              ERRORS="Ключу App Store Connect нужна роль «Администратор»: «Менеджеру приложения» Apple не даёт облачную подпись для TestFlight. Новый ключ — в секреты ASC_KEY_ID и ASC_KEY_P8 (iosApp/README.md)."$'\n'"$ERRORS"
+              # Key ID — не секрет (он открыто идёт в заголовке каждого запроса к Apple); последние 4 знака — чтобы
+              # сверить, какой ключ на самом деле в секретах, со списком ключей в App Store Connect.
+              KID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+              ERRORS="Ключу App Store Connect нужна роль «Администратор»: «Менеджеру приложения» Apple не даёт облачную подпись для TestFlight. Сейчас в секретах ключ с Key ID …${KID: -4} — сверьте: App Store Connect → Пользователи и доступ → Интеграции → ключи команды, столбец «Доступ». Новый ключ — в секреты ASC_KEY_ID и ASC_KEY_P8 (iosApp/README.md)."$'\n'"$ERRORS"
             fi
             ERRORS="${ERRORS//'%'/'%25'}"
             ERRORS="${ERRORS//$'\n'/'%0A'}"
