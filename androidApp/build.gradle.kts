@@ -66,4 +66,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // «Войти по QR-коду» (шаг 1.8б): сканер Google Play services — без своей камеры и разрешения на неё.
     implementation(libs.play.services.code.scanner)
+    // Окна выбора фото и камеры (шаг 2.2а) — registerForActivityResult: сканер тянет старый Fragment, нужен от 1.3.
+    implementation(libs.androidx.fragment)
 }

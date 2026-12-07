@@ -33,7 +33,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.family.Role as FamilyRole
+import com.akenory.semsovet.core.gifts.GiftSecrets
+import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.WishSecret
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.wire.MemberInfo
 import com.akenory.semsovet.data.account.Session
@@ -48,6 +51,7 @@ import com.akenory.semsovet.ui.components.TextAction
 import com.akenory.semsovet.ui.theme.Corners
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Spacing
+import kotlinx.datetime.TimeZone
 
 const val WISH_CARD_TAG = "wish_card"
 
@@ -57,7 +61,7 @@ fun linkTag(index: Int) = "wish-link-$index"
  * Чужой список (02-gifts п. 2.1, шаг 2.3): сверху повод и «Аня не видит голоса, брони и комментарии», дальше
  * желания по её порядку — номер, фото, название, цена. Желание ребёнка без названия у взрослых помечено «Новое».
  * Список ребёнка и профиля без телефона правят и взрослые ([canEdit]): главная кнопка — «Желание» в его список.
- * Голоса и брони в карточках — шаг 2.4, фильтры и сортировки — 2.5.
+ * В карточке — голоса и «Берёт Паша» / «Скидываются» / «Куплено» (шаг 2.4); фильтры и сортировки — 2.5.
  */
 @Composable
 fun PersonListScreen(
@@ -66,6 +70,8 @@ fun PersonListScreen(
     wishes: List<Wish>,
     occasion: String?,
     canEdit: Boolean,
+    secrets: Map<String, WishSecret>,
+    people: GiftPeople,
     onBack: (() -> Unit)?,
     onOpen: (Wish) -> Unit,
     scroll: ScrollState,
@@ -116,6 +122,15 @@ fun PersonListScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.ink)
                             Wishes.subtitle(wish)?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
+                            // Тайное — в строке: голоса и кто берёт (у получателя этих записей нет).
+                            val secret = secrets[wish.id]
+                            val votes = secret?.voters?.size ?: 0
+                            listOfNotNull(
+                                GiftSecrets.votesText(votes).takeIf { votes > 0 }?.let { if (people.me in secret!!.voters) "$it, ваш тоже" else it },
+                                GiftSecrets.status(secret, wish.price, people.me, people::name),
+                            ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                                Text(it, style = SemsovetTheme.type.bodySmall, color = colors.kumachText)
+                            }
                         }
                         if (Wishes.isNew(wish)) NewMark()
                     }
@@ -144,10 +159,23 @@ private fun NewMark() {
 /**
  * Карточка чужого желания (02-gifts п. 2.1): фото листаются (нажатие — во весь экран), название, номер в
  * списке, цена, категория, заметка владельца, ссылки — в браузере или приложении магазина. Список ребёнка и
- * профиля без телефона взрослые правят здесь же («Изменить»). Блок «Тайно от …» — шаг 2.4.
+ * профиля без телефона взрослые правят здесь же («Изменить»). Ниже — «Тайное» (шаг 2.4): голоса, бронь, общий
+ * подарок, «куплено», комментарии.
  */
 @Composable
-fun WishCardScreen(session: Session, member: MemberInfo, wishes: List<Wish>, wishId: String, canEdit: Boolean, onBack: (() -> Unit)?, scroll: ScrollState) {
+fun WishCardScreen(
+    session: Session,
+    member: MemberInfo,
+    wishes: List<Wish>,
+    wishId: String,
+    canEdit: Boolean,
+    records: List<SecretRecord>,
+    people: GiftPeople,
+    clock: () -> Long,
+    zone: TimeZone,
+    onBack: (() -> Unit)?,
+    scroll: ScrollState,
+) {
     val colors = SemsovetTheme.colors
     val index = wishes.indexOfFirst { it.id == wishId }
     val wish = wishes.getOrNull(index)
@@ -162,6 +190,7 @@ fun WishCardScreen(session: Session, member: MemberInfo, wishes: List<Wish>, wis
                 Text("Этого желания уже нет в списке.", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
             } else {
                 WishDetails(session, member, wishes, wish, index, canEdit, onView = { viewing = it })
+                SecretBlock(session, member.id, member.name, wish, records, people, clock, zone)
             }
         }
     }

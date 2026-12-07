@@ -1,5 +1,8 @@
 package com.akenory.semsovet.data.gifts
 
+import com.akenory.semsovet.core.gifts.GiftSecrets
+import com.akenory.semsovet.core.gifts.SecretEdit
+import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.sync.Scope
@@ -43,4 +46,28 @@ class GiftsRepo internal constructor(private val session: Session) {
     /** Перетащили: меняется позиция только этого желания. */
     suspend fun move(personId: String, id: String, position: String) =
         session.store().edit(Scope.wish(personId), Wishes.ENTITY, id, mapOf(Wishes.POSITION to position))
+
+    /**
+     * Тайные записи о подарках [recipientId] (шаг 2.4): голоса, брони, доли, комментарии, «куплено». На телефоне
+     * самого получателя их нет вовсе — сервер их не присылает, здесь всегда пусто.
+     */
+    fun secrets(recipientId: String): Flow<List<SecretRecord>> =
+        combine(GiftSecrets.ENTITIES.map { entity -> secretFlow(recipientId, entity) }) { parts -> parts.flatMap { it } }
+
+    /** Тайное нескольких людей сразу — для «Вы ещё не голосовали» на карточках людей. */
+    fun secretsOf(personIds: List<String>): Flow<Map<String, List<SecretRecord>>> =
+        if (personIds.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(personIds.map { id -> secrets(id).map { id to it } }) { pairs -> pairs.toMap() }
+        }
+
+    /** Записать тайные правки в область получателя: в базу сразу, на сервер — обменом. */
+    suspend fun apply(recipientId: String, edits: List<SecretEdit>) =
+        edits.forEach { session.store().edit(Scope.gift(recipientId), it.entity, it.id, it.fields) }
+
+    private fun secretFlow(recipientId: String, entity: String): Flow<List<SecretRecord>> =
+        flow { emitAll(session.store().observe(Scope.gift(recipientId), entity)) }
+            .map { records -> records.map { SecretRecord(entity, it.id, it.fields) } }
+            .catch { emit(emptyList()) }
 }

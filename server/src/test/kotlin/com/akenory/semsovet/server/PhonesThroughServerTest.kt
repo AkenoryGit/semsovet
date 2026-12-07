@@ -3,6 +3,10 @@ package com.akenory.semsovet.server
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.sync.Scope
+import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.Price
+import com.akenory.semsovet.core.gifts.GiftSecrets
+import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.AppVersion
 import com.akenory.semsovet.core.wire.ClientInfo
@@ -45,6 +49,7 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -173,6 +178,52 @@ class PhonesThroughServerTest {
         assertTrue(fold.snapshot(gifts).isEmpty())
         assertEquals(2, iphone.snapshot(gifts).size)
         assertEquals(iphone.snapshot(gifts), nina.snapshot(gifts))
+    }
+
+    /**
+     * Тайное шага 2.4 (02-gifts п. 2.3): голос, бронь, общий подарок с долями, комментарий и «куплено» — теми же
+     * правками, что делают экраны. У Нины и Ани всё есть, у Паши в базе телефона — ни одной записи.
+     */
+    @Test
+    fun giftSecretsNeverReachRecipient() = phones {
+        val demo = ivanovy()
+        val fold = phone(demo.pasha, "Fold")
+        val iphone = phone(demo.anya, "iPhone")
+        val nina = phone(demo.nina, "Нина")
+        val anyaId = demo.anya.account.personId
+        val pashaId = demo.pashaId
+        fold.session.gifts.save(pashaId, null, Wish("w1", "Наушники", "a", price = Price(12_000)))
+        fold.session.gifts.save(pashaId, null, Wish("w2", "Плед", "b"))
+        fold.sync()
+        iphone.sync()
+        nina.sync()
+
+        var ids = 0
+        val newId = { "s${++ids}" }
+        val anyaRecords: suspend () -> List<SecretRecord> = { iphone.session.gifts.secrets(pashaId).first() }
+        iphone.session.gifts.apply(pashaId, GiftSecrets.vote(anyaRecords(), "w1", anyaId, true, newId))
+        iphone.session.gifts.apply(pashaId, listOf(GiftSecrets.take("w1", anyaId), GiftSecrets.bought("w1", anyaId, true)))
+        iphone.session.gifts.apply(pashaId, GiftSecrets.startGroup(anyaRecords(), "w2", anyaId, newId))
+        iphone.session.gifts.apply(pashaId, listOfNotNull(GiftSecrets.comment("w1", anyaId, "Чёрные, не белые", 1, newId())))
+        nina.sync()
+        val ninaRecords = nina.session.gifts.secrets(pashaId).first()
+        nina.session.gifts.apply(pashaId, GiftSecrets.share(ninaRecords, "w2", demo.ninaId, 3000, newId))
+        repeat(2) { listOf(fold, iphone, nina).forEach { it.sync() } }
+
+        val gifts = Scope.gift(pashaId)
+        val seen = GiftSecrets.parse(nina.session.gifts.secrets(pashaId).first())
+        assertEquals(listOf(anyaId), seen.getValue("w1").voters)
+        assertTrue(seen.getValue("w1").bought)
+        assertEquals(listOf("Чёрные, не белые"), seen.getValue("w1").comments.map { it.text })
+        assertEquals(3000, GiftSecrets.collected(seen.getValue("w2")))
+        assertEquals(iphone.snapshot(gifts), nina.snapshot(gifts))
+        assertEquals(GiftSecrets.ENTITIES.toSet(), iphone.snapshot(gifts).keys.map { it.entity }.toSet())
+
+        // У Паши — ни записи и ни области: ни на экране, ни в базе телефона.
+        assertFalse(gifts in fold.store().storedScopes())
+        assertTrue(fold.snapshot(gifts).isEmpty())
+        assertTrue(fold.session.gifts.secrets(pashaId).first().isEmpty())
+        assertEquals(2, fold.snapshot(Scope.wish(pashaId)).size, "свои желания у него на месте")
     }
 
     /** Доступ дали — область догружается целиком; забрали — стирается с телефона (architecture.md п. 3.2). */

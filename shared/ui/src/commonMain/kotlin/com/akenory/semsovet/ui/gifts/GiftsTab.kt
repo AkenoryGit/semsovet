@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.family.ImportantDates
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.format.Dates
+import com.akenory.semsovet.core.gifts.GiftSecrets
+import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.sync.FamilyAccess
@@ -93,6 +95,10 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
     val ids = people.map { it.id }
     val othersFlow = remember(familyKey, ids) { session.gifts.wishesOf(ids) }
     val others by othersFlow.collectAsState(emptyMap())
+    // Тайное о подарках остальным; своё сервер сюда не присылает (шаг 2.4).
+    val secretsFlow = remember(familyKey, ids) { session.gifts.secretsOf(ids) }
+    val secrets by secretsFlow.collectAsState(emptyMap())
+    val giftPeople = GiftPeople(account.personId, members.associate { it.id to it.name })
     val profilesFlow = remember(familyKey) { session.family.profiles() }
     val profiles by profilesFlow.collectAsState(emptyMap())
     val ownDatesFlow = remember(familyKey) { session.family.ownDates() }
@@ -122,10 +128,15 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
                 val wishes = others[member.id].orEmpty()
                 val canEdit = access.canWrite(account.personId, Scope.wish(member.id))
                 if (wishId != null) {
-                    WishCardScreen(session, member, wishes, wishId, canEdit, onBack = { onRoute(GiftRoutes.person(member.id)) }, scroll = wishScroll)
+                    WishCardScreen(
+                        session, member, wishes, wishId, canEdit, secrets[member.id].orEmpty(), giftPeople, clock, zone,
+                        onBack = { onRoute(GiftRoutes.person(member.id)) },
+                        scroll = wishScroll,
+                    )
                 } else {
                     PersonListScreen(
                         session, member, wishes, occasion(member.id), canEdit,
+                        GiftSecrets.parse(secrets[member.id].orEmpty()), giftPeople,
                         onBack = onBack,
                         onOpen = { onRoute(GiftRoutes.wish(member.id, it.id)) },
                         scroll = personScroll,
@@ -150,7 +161,7 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
                 Opened(onBack = { onRoute(GiftRoutes.up(route)) })
             } else {
                 GiftsOverview(
-                    session, account.personId, mine, child, people, members.map { it.id }, others, ::occasion,
+                    session, account.personId, mine, child, people, members.map { it.id }, others, secrets, ::occasion,
                     selected = if (wide) route else "",
                     showButton = !(wide && myOpen),
                     onRoute = onRoute,
@@ -174,6 +185,7 @@ private fun GiftsOverview(
     people: List<MemberInfo>,
     order: List<String>,
     others: Map<String, List<Wish>>,
+    secrets: Map<String, List<SecretRecord>>,
     occasion: (String) -> String?,
     selected: String,
     showButton: Boolean,
@@ -202,9 +214,14 @@ private fun GiftsOverview(
                     Group {
                         people.forEach { member ->
                             val count = others[member.id].orEmpty().size
+                            val soon = occasion(member.id)
+                            // «Вы ещё не голосовали» — если повод есть, желания есть, а вашего голоса нет (02-gifts п. 2.1).
+                            val notVoted = soon != null && count > 0 &&
+                                !GiftSecrets.hasVoted(GiftSecrets.parse(secrets[member.id].orEmpty()), personId)
+                            val line = listOfNotNull(soon, if (count == 0) "пока пусто" else Wishes.count(count)).joinToString(" · ")
                             ListRow(
                                 member.name,
-                                listOfNotNull(occasion(member.id), if (count == 0) "пока пусто" else Wishes.count(count)).joinToString(" · "),
+                                if (notVoted) "$line\nВы ещё не голосовали" else line,
                                 // Цвет — по порядку вступления в семью, как в «Семье».
                                 leading = { Avatar(member.name, order.indexOf(member.id)) },
                                 modifier = Modifier.testTag(personTag(member.id)),

@@ -215,7 +215,7 @@ fun HolidaySwitches(session: Session, settings: Map<String, String?>) {
 
 /** Переключатель: дорожка 52×32, кружок справа и Кумач — включён. Нажимается вся строка. */
 @Composable
-private fun SwitchMark(on: Boolean) {
+internal fun SwitchMark(on: Boolean) {
     val colors = SemsovetTheme.colors
     Box(
         Modifier.padding(end = Spacing.s).size(52.dp, 32.dp).clip(CircleShape).background(if (on) colors.kumach else colors.outline),

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Списки семьи (шаг 2.3, 02-gifts п. 2.1): люди с поводом и числом желаний, чужой список, карточка желания. */
 @OptIn(ExperimentalTestApi::class)
@@ -46,8 +47,8 @@ class FamilyListsUiTest {
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
         // Сегодня 22.12.2026: у Ани и Тёмы без дат рождения ближайший повод — Новый год.
-        waitForText("Новый год · чт 31.12 · через 9 дней · 2 желания")
-        onNodeWithText("Новый год · чт 31.12 · через 9 дней · 1 желание").assertExists()
+        waitForText("Новый год · чт 31.12 · через 9 дней · 2 желания\nВы ещё не голосовали")
+        onNodeWithText("Новый год · чт 31.12 · через 9 дней · 1 желание\nВы ещё не голосовали").assertExists()
 
         // Список Ани: она взрослая с телефоном — только смотреть.
         onNodeWithTag(personTag(anya.id)).performClick()
@@ -61,11 +62,26 @@ class FamilyListsUiTest {
         onNodeWithText("ozon.ru").assertExists()
         onNodeWithText("Изменить").assertDoesNotExist()
 
-        // «Назад»: карточка → список Ани → люди.
+        // Тайное (шаг 2.4): голос, «Беру на себя», комментарий — в области gift:<Аня>.
+        onNodeWithText("Тайное — Аня не видит").performScrollTo()
+        onNodeWithTag(VOTE_TAG).performScrollTo().performClick()
+        waitForText("Вы за этот подарок")
+        onNodeWithText("Беру на себя").performScrollTo().performClick()
+        waitForText("Вы берёте на себя")
+        onNodeWithTag(COMMENT_FIELD_TAG).performScrollTo().performTextInput("На Озоне дешевле")
+        onNodeWithText("Отправить").performScrollTo().performClick()
+        waitForText("На Озоне дешевле")
+        onNodeWithText("Вы · вт 22.12").assertExists()
+        val secrets = runBlocking { phone.session.gifts.secrets(anya.id).first() }
+        assertEquals(setOf("vote", "booking", "gift_comment"), secrets.map { it.entity }.toSet())
+        assertTrue(runBlocking { phone.session.gifts.secrets(phone.home.ownerId).first() }.isEmpty())
+
+        // «Назад»: карточка → список Ани (в строке — голос и бронь) → люди (голос есть — отметки нет).
         phone.back.press()
         waitForText("Аня не видит голоса, брони и комментарии")
+        onNodeWithText("1 голос, ваш тоже · Вы берёте на себя").assertExists()
         phone.back.press()
-        waitForText("Мой список")
+        waitForText("Новый год · чт 31.12 · через 9 дней · 2 желания")
 
         // Тёма — ребёнок: его фото-желание «Новое», взрослый дописывает название.
         onNodeWithTag(personTag(tema.id)).performClick()
