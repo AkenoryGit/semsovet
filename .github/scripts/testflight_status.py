@@ -5,8 +5,9 @@
 Connect, тестировщиков — и в конце подсказки, что поправить.
 
 Репозиторий открытый, журнал сборки виден всем: имён и почт скрипт не печатает. Люди идут под номерами
-(«пользователь 1», «тестировщик 2») с ролью и состоянием — автор узнаёт своих по ролям и группам. Ссылка
-открытого тестирования тоже не печатается: по ней мог бы записаться кто угодно.
+(«пользователь 1», «тестировщик 2») с ролью и состоянием — автор узнаёт своих по ролям и группам. Названия групп
+тоже не печатаются (в них бывают имена), кроме «Семьи» из architecture.md п. 8: остальные — «группа 2» и т. д.
+Ссылка открытого тестирования не печатается: по ней мог бы записаться кто угодно.
 
 Запуск: python3 testflight_status.py <путь к .p8>  (ASC_KEY_ID, ASC_ISSUER_ID — в окружении).
 """
@@ -22,6 +23,7 @@ import jwt
 
 API = "https://api.appstoreconnect.apple.com"
 BUNDLE_ID = "com.akenory.semsovet"
+FAMILY_GROUP = "Семья"  # внутренняя группа TestFlight (architecture.md п. 8) — единственное название, которое печатаем
 
 # Состояния сборки для тестировщиков (buildBetaDetail) — по-русски.
 BUILD_STATES = {
@@ -188,8 +190,15 @@ def main() -> None:
         hints.append("В TestFlight нет ни одной группы — создайте внутреннюю группу «Семья» и добавьте в неё людей.")
     group_testers: dict = {}  # id тестировщика → [названия групп]
     testers_by_id: dict = {}
+    labels = {}
+    for n, g in enumerate(groups, 1):
+        name = g["attributes"].get("name")
+        labels[g["id"]] = f"«{name}»" if name == FAMILY_GROUP else f"группа {n}"
     for g in groups:
         a = g["attributes"]
+        label = labels[g["id"]]
+        num = label.removeprefix("группа ")
+        g_nom, g_in = (f"группа {label}", f"группе {label}") if label.startswith("«") else (label, f"группе {num}")
         internal = a.get("isInternalGroup")
         all_builds = a.get("hasAccessToAllBuilds")
         g_builds, _ = api.get_all(f"/v1/betaGroups/{g['id']}/builds", {"limit": "50"})
@@ -198,9 +207,9 @@ def main() -> None:
         testers, _ = api.get_all(f"/v1/betaGroups/{g['id']}/betaTesters", {"limit": "200"})
         for t in testers:
             testers_by_id[t["id"]] = t
-            group_testers.setdefault(t["id"], []).append(a.get("name"))
+            group_testers.setdefault(t["id"], []).append(label)
         kind = "внутренняя" if internal else "внешняя"
-        out(f"**«{a.get('name')}»** — {kind}; тестировщиков: {len(testers)}")
+        out(f"**{label[0].upper() + label[1:]}** — {kind}; тестировщиков: {len(testers)}")
         if internal:
             out(f"- все сборки сразу: {'да' if all_builds else 'нет — сборки добавляются в группу вручную'}")
         nums = ", ".join(str(x["attributes"].get("version")) for x in g_builds[:10]) or "нет"
@@ -217,23 +226,23 @@ def main() -> None:
             out("- тестировщики: " + ", ".join(f"{TESTER_STATES.get(k, k)} — {v}" for k, v in states.items()))
         out()
 
-        name = a.get("name")
         auto = (f"Чтобы новые сборки приходили сами — в группе включить «Автоматически раздавать» "
                 f"(Enable automatic distribution); если такого переключателя нет — пересоздать группу с этой галочкой.")
         if internal and not all_builds and not live:
-            hints.append(f"Во внутренней группе «{name}» нет ни одной действующей сборки — поэтому приглашение "
-                         f"отвечает «не принимает новых тестировщиков». TestFlight → группа «{name}» → «Сборки» → "
+            hints.append(f"Во внутренней {g_in} нет ни одной действующей сборки — поэтому приглашение "
+                         f"отвечает «не принимает новых тестировщиков». TestFlight → {g_nom} → «Сборки» → "
                          f"«+» → последняя сборка. {auto}")
         elif internal and not all_builds and usable and usable[0] not in g_build_ids:
-            hints.append(f"В группе «{name}» нет последней сборки ({build_number.get(usable[0])}), тестировщики видят "
-                         f"только старые. TestFlight → группа «{name}» → «Сборки» → «+». {auto}")
-        if not internal and testers and not live:
-            hints.append(f"Во внешней группе «{name}» нет сборки: внешним тестировщикам сборку сначала одобряет Apple "
-                         f"(проверка 1–2 дня), до этого приглашение отвечает «не принимает новых тестировщиков». "
-                         f"Для семьи проще внутренняя группа — см. людей ниже.")
+            hints.append(f"В {g_in} нет последней сборки ({build_number.get(usable[0])}), тестировщики видят "
+                         f"только старые. TestFlight → {g_nom} → «Сборки» → «+». {auto}")
+        if not internal and not live and (testers or a.get("publicLinkEnabled")):
+            via = "открытая ссылка и приглашения отвечают" if a.get("publicLinkEnabled") else "приглашение отвечает"
+            hints.append(f"Во внешней {g_in} нет сборки, поэтому {via} «не принимает новых тестировщиков». "
+                         f"Внешним сборку сначала проверяет Apple (до 1–2 дней, проверяющему нужен вход в приложение). "
+                         f"Для семьи проще внутренняя группа «{FAMILY_GROUP}»; ссылку этой группы лучше выключить.")
         if not internal and a.get("publicLinkLimitEnabled") and a.get("publicLinkLimit") is not None \
                 and len(testers) >= a.get("publicLinkLimit"):
-            hints.append(f"Во внешней группе «{name}» набран предел открытой ссылки ({a.get('publicLinkLimit')}).")
+            hints.append(f"Во внешней {g_in} набран предел открытой ссылки ({a.get('publicLinkLimit')}).")
 
     # Тестировщики приложения, которых нет ни в одной группе (добавлены к сборке поштучно).
     app_testers = try_get(lambda: api.get_all("/v1/betaTesters", {"filter[apps]": app_id, "limit": "200"})[0],
@@ -270,6 +279,10 @@ def main() -> None:
             st = testers_by_id[tid]["attributes"].get("state", "?")
             where = ", ".join(f"«{x}»" for x in group_testers.get(tid, [])) or "ни в одной группе"
             tester = f"тестировщик Семсовета ({where}): {TESTER_STATES.get(st, st)}"
+            if st in ("INVITED", "NOT_INVITED"):
+                hints.append(f"Пользователь {i} ({roles}) в группе, но приглашение TestFlight не принял: на его iPhone "
+                             f"открыть письмо «…invited you to test Семсовет» и нажать «View in TestFlight»; письма нет — "
+                             f"TestFlight → {where} → человек → «Отправить приглашение повторно» (Resend Invitation).")
         else:
             tester = "не тестировщик Семсовета"
         out(f"- пользователь {i}: {roles}; доступ — {access}; {tester}")
