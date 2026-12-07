@@ -163,7 +163,8 @@ jobs:
           # ключом age, частями по 4 КБ; склеенные вложения расшифровываются и читаются pg_restore.
           python3 -I deploy/test_backup_mail.py
           test "$(sudo cat /opt/semsovet/bin/backup.pub)" = "$(cat deploy/backup.pub)"
-          sudo -u postgres psql -d semsovet -qc "INSERT INTO change_log (scope, entity, record_id, field, value, hlc, author) SELECT 'family', 'person', 'id-' || g, 'name', repeat(E'строка\n\t', 500), 'hlc', 'pasha' FROM generate_series(1, 20) g"
+          # Журнал правок — по семьям (схема 3): сначала человек и семья, у них ссылки друг на друга.
+          sudo -u postgres psql -d semsovet -qc "INSERT INTO person (id, name) VALUES ('pasha', 'Паша'); INSERT INTO family (id, name, owner_id) VALUES ('demo', 'Семья Ивановых', 'pasha'); UPDATE person SET family_id = 'demo', role = 'adult', joined_at = now() WHERE id = 'pasha'; INSERT INTO change_log (family_id, scope, entity, record_id, field, value, hlc, author) SELECT 'demo', 'family', 'person', 'id-' || g, 'name', repeat(E'строка\n\t', 500), 'hlc', 'pasha' FROM generate_series(1, 20) g"
           age-keygen -o backup.key 2>/dev/null
           age-keygen -y backup.key > backup-check.pub
           sudo SEMSOVET_BACKUP_KEY="$PWD/backup-check.pub" SEMSOVET_BACKUP_PART=4096 SEMSOVET_BACKUP_OUTBOX=/tmp/outbox \
