@@ -64,6 +64,10 @@ import com.akenory.semsovet.ui.components.AppMark
 import com.akenory.semsovet.ui.components.BackHandlerFn
 import com.akenory.semsovet.ui.components.BackTopBar
 import com.akenory.semsovet.ui.components.EmailField
+import com.akenory.semsovet.ui.components.InfoSheet
+import com.akenory.semsovet.ui.components.LocalLinks
+import com.akenory.semsovet.ui.components.LocalPhone
+import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.TextAction
 import com.akenory.semsovet.ui.components.Wordmark
