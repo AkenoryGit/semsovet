@@ -117,6 +117,18 @@ jobs:
           test "$(grep -cxF 'import /etc/caddy/sites/*.caddy' /etc/caddy/Caddyfile)" = 1
           health $N
           neighbours
+          # Пароль приложения Персоналки для того же ящика (SMTP и IMAP) главнее пароля Планово; для чужого ящика — нет.
+          sudo install -d -m 755 /etc/trener
+          printf '%s\n' 'TRENER_SMTP_USER="other@mail.ru"' 'TRENER_SMTP_PASSWORD="other-pass"' | sudo tee /etc/trener/trener.env >/dev/null
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh
+          sudo grep -qx 'SEMSOVET_SMTP_PASSWORD="planovo-pass"' /etc/semsovet/semsovet.env
+          printf '%s\n' 'TRENER_SMTP_USER="box@mail.ru"' 'TRENER_SMTP_PASSWORD="personalka-pass"' | sudo tee /etc/trener/trener.env >/dev/null
+          sudo chmod 640 /etc/trener/trener.env
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh
+          sudo grep -qx 'SEMSOVET_SMTP_PASSWORD="personalka-pass"' /etc/semsovet/semsovet.env
+          test "$(sudo cat /etc/trener/trener.env)" = "$(printf '%s\n' 'TRENER_SMTP_USER="box@mail.ru"' 'TRENER_SMTP_PASSWORD="personalka-pass"')"
+          health $N
+          neighbours
           # Выкладка Планово переписывает Caddyfile целиком (со строкой import) — сайт «Семсовета» остаётся.
           planovo_caddyfile
           sudo systemctl reload caddy
@@ -271,12 +283,26 @@ jobs:
           fi
           set -euo pipefail
           HOST=$(printf '%s' "$HOST" | tr -d '[:space:]')
+          # 07.12.2026 в секрет чуть не попала открытая часть ключа (буфер обмена) — говорим об этом прямо.
+          if ! grep -q 'BEGIN .*PRIVATE KEY' <<<"$SSH_KEY"; then
+            echo "::error title=Выкладка не удалась::В секрете SEMSOVET_SSH_KEY не закрытый ключ (нет строки BEGIN … PRIVATE KEY). На Mac: pbcopy < ~/.ssh/semsovet_deploy и вставить в секрет заново (deploy/README.md)"
+            exit 1
+          fi
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy
           chmod 600 ~/.ssh/deploy
           OPTS=(-i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
           tar -czf deploy.tar.gz deploy
-          scp "${OPTS[@]}" semsovet-server.jar deploy.tar.gz "root@$HOST:/root/"
+          if ! scp "${OPTS[@]}" semsovet-server.jar deploy.tar.gz "root@$HOST:/root/" 2> scp.log; then
+            cat scp.log
+            rm -f ~/.ssh/deploy
+            hint=""
+            if grep -q 'Permission denied' scp.log; then
+              hint=" Сервер не принял ключ: открытая часть semsovet_deploy должна быть в /root/.ssh/authorized_keys или authorized_keys2, а в секрете — закрытая часть той же пары (deploy/README.md)."
+            fi
+            echo "::error title=Выкладка не удалась::Не зашли на сервер: $(grep -v '^Warning' scp.log | tail -1).$hint"
+            exit 1
+          fi
           if ! ssh "${OPTS[@]}" "root@$HOST" "set -e
             rm -rf /root/semsovet-deploy && mkdir /root/semsovet-deploy
             tar -xzf /root/deploy.tar.gz -C /root/semsovet-deploy
@@ -285,8 +311,8 @@ jobs:
             install -m 644 /root/semsovet-server.jar /opt/semsovet/releases/$N/semsovet-server.jar
             rm -f /root/semsovet-server.jar /root/deploy.tar.gz
             /opt/semsovet/bin/server.sh switch $N
-            # Первая копия базы — сразу, с пробой восстановления; дальше — таймер в 03:50.
-            [ -s /var/lib/semsovet/backup-status ] || /opt/semsovet/bin/backup.sh --probe || true" 2>&1 | tee deploy.log; then
+            # Копия базы — сразу, с пробой восстановления, пока не было ни одной удачной; дальше — таймер в 03:50.
+            grep -qP '\tok\t' /var/lib/semsovet/backup-status 2>/dev/null || /opt/semsovet/bin/backup.sh --probe || true" 2>&1 | tee deploy.log; then
             rm -f ~/.ssh/deploy
             body=$(tail -25 deploy.log | sed 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }')
             echo "::error title=Выкладка не удалась::$body"

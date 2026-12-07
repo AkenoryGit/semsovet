@@ -58,6 +58,9 @@ step "Почта"
 # Ящик Планово на Mail.ru, как у Персоналки (architecture.md п. 6): адрес, пароль приложения и SMTP — из настроек
 # Планово на этом же сервере (/etc/planovo/ops.env, только root; его пишет выкладка Планово). Своих секретов почты
 # у «Семсовета» нет. Письма — коды входа (шаг 1.7) и ночные копии базы; администратор — ALERT_EMAIL Планово.
+# Пароль Планово пускает только по SMTP, а чистке копий старше 30 дней нужен IMAP (07.12.2026 первая копия упала:
+# «Application password is REQUIRED»). У Персоналки для того же ящика свой пароль приложения с полным доступом
+# (SMTP и IMAP; её PROGRESS, шаг 2.14) — если он есть на сервере для того же адреса, берём его; файл только читаем.
 read_env() {  # read_env файл ИМЯ — значение строки ИМЯ="…" без исполнения файла
   [ -r "$1" ] || return 0
   sed -n "s/^$2=\"\(.*\)\"\$/\1/p; s/^$2=\([^\"]*\)\$/\1/p" "$1" | tail -1
@@ -70,9 +73,15 @@ SMTP_HOST=$(clean "$(read_env "$OPS" SMTP_HOST)")
 SMTP_PORT=$(clean "$(read_env "$OPS" SMTP_PORT)")
 SMTP_TLS=$(clean "$(read_env "$OPS" SMTP_TLS)")
 ADMIN_EMAIL=$(clean "$(read_env "$OPS" ALERT_EMAIL)")
+TRENER_ENV=${SEMSOVET_PERSONALKA_ENV:-/etc/trener/trener.env}
+MAIL_SOURCE="пароль Планово, без IMAP"
+if [ -n "$MAIL_USER" ] && [ "$(clean "$(read_env "$TRENER_ENV" TRENER_SMTP_USER)")" = "$MAIL_USER" ]; then
+  FULL=$(clean "$(read_env "$TRENER_ENV" TRENER_SMTP_PASSWORD)")
+  if [ -n "$FULL" ]; then MAIL_PASSWORD=$FULL; MAIL_SOURCE="пароль Персоналки, SMTP и IMAP"; fi
+fi
 if [ -n "$MAIL_USER" ] && [ -n "$MAIL_PASSWORD" ]; then
   SMTP_HOST=${SMTP_HOST:-smtp.mail.ru}
-  MAIL_STATE="ящик $SMTP_HOST ($(printf '%s' "$MAIL_USER" | sed 's/^\(..\)[^@]*/\1***/'))"
+  MAIL_STATE="ящик $SMTP_HOST ($(printf '%s' "$MAIL_USER" | sed 's/^\(..\)[^@]*/\1***/'), $MAIL_SOURCE)"
 else
   SMTP_HOST=""
   MAIL_STATE="НЕ настроена — нет ящика в $OPS"
