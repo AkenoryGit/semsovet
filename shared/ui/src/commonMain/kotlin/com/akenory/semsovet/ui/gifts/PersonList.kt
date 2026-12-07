@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.family.Role as FamilyRole
+import com.akenory.semsovet.core.gifts.GiftIdeas
 import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
@@ -69,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.ColumnScope
 
 const val BUDGET_TAG = "budget"
+const val IDEA_TAG = "secret_idea"
 const val BUDGET_FIELD_TAG = "budget_field"
 const val WISH_CARD_TAG = "wish_card"
 
@@ -85,6 +87,7 @@ fun PersonListScreen(
     session: Session,
     member: MemberInfo,
     wishes: List<Wish>,
+    ideas: List<Wish>,
     occasion: Upcoming?,
     last: Upcoming?,
     budgets: Map<String, Long>,
@@ -102,14 +105,26 @@ fun PersonListScreen(
     val sheets = LocalSheets.current
     val categories = LocalWishCategories.current
     // «Подарено» — куплено до прошедшего повода; через 14 дней после него — в «Исполнено», как и полученное (шаг 2.6).
-    val gifted = wishes.filter { w ->
+    val gifted = (wishes + ideas).filter { w ->
         val secret = secrets[w.id]
         GiftSecrets.gifted(secret, secret?.boughtAt?.takeIf { it > 0 }?.let { Dates.day(it, zone) }, last?.next)
     }.map { it.id }.toSet()
-    val archived = wishes.filter { it.done != null || (it.id in gifted && (last?.inDays ?: 0) > ImportantDates.RECEIVED_DAYS) }
+    val archived = (wishes + ideas).filter { it.done != null || (it.id in gifted && (last?.inDays ?: 0) > ImportantDates.RECEIVED_DAYS) }
     val archivedIds = archived.map { it.id }.toSet()
     val listed = Wishes.active(wishes).filter { it.id !in archivedIds }
     val shown = WishFilters.apply(Wishes.active(wishes), secrets, filter).filter { it.wish.id !in archivedIds }
+    val shownIdeas = ideas.filter { it.id !in archivedIds }
+
+    // Тайное — в строке: голоса и кто берёт (у получателя этих записей нет); у идеи — чья она.
+    fun secretLine(wish: Wish, mark: String? = null): String? {
+        val secret = secrets[wish.id]
+        val votes = secret?.voters?.size ?: 0
+        return listOfNotNull(
+            mark,
+            GiftSecrets.votesText(votes).takeIf { votes > 0 }?.let { if (people.me in secret!!.voters) "$it, ваш тоже" else it },
+            GiftSecrets.status(secret, wish.price, people.me, gifted = wish.id in gifted, name = people::name),
+        ).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
     var showDone by rememberSaveable(member.id) { mutableStateOf(false) }
     val budget = occasion?.let { budgets[it.date.id] }
     val child = member.role == FamilyRole.CHILD
@@ -136,7 +151,7 @@ fun PersonListScreen(
                 }
                 if (listed.isEmpty()) {
                     Text(
-                        if (canEdit) "Список пока пустой — можно добавить желание." else "Список пока пустой.",
+                        if (canEdit) "Список пока пустой — можно добавить желание." else "Список пока пустой — можно предложить тайную идею.",
                         modifier = Modifier.padding(horizontal = Spacing.xs),
                         style = SemsovetTheme.type.bodyMedium,
                         color = colors.inkMuted,
@@ -153,41 +168,26 @@ fun PersonListScreen(
                     )
                 }
                 shown.forEach { (number, wish) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(Corners.card)
-                            .background(colors.tile)
-                            .clickable(role = Role.Button) { onOpen(wish) }
-                            .heightIn(min = 72.dp)
-                            .padding(horizontal = Spacing.m, vertical = Spacing.m)
-                            .testTag(wishTag(wish.id)),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                    ) {
-                        Text(
-                            number.toString(),
-                            modifier = Modifier.width(30.dp),
-                            style = SemsovetTheme.type.headlineSmall,
-                            color = colors.kumachText,
-                            textAlign = TextAlign.Center,
-                        )
-                        WishThumb(session, wish.photos)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.ink)
-                            Wishes.subtitle(wish)?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
-                            // Тайное — в строке: голоса и кто берёт (у получателя этих записей нет).
-                            val secret = secrets[wish.id]
-                            val votes = secret?.voters?.size ?: 0
-                            listOfNotNull(
-                                GiftSecrets.votesText(votes).takeIf { votes > 0 }?.let { if (people.me in secret!!.voters) "$it, ваш тоже" else it },
-                                GiftSecrets.status(secret, wish.price, people.me, gifted = wish.id in gifted, name = people::name),
-                            ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                                Text(it, style = SemsovetTheme.type.bodySmall, color = colors.kumachText)
-                            }
-                        }
-                        if (Wishes.isNew(wish)) NewMark()
+                    GiftRow(session, number.toString(), wish, secretLine(wish), onClick = { onOpen(wish) })
+                }
+                // Тайные идеи семьи (шаг 2.7): у получателя их нет, у остальных — после списка, без номера.
+                if (shownIdeas.isNotEmpty()) {
+                    Text(
+                        "Тайные идеи",
+                        modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s),
+                        style = SemsovetTheme.type.titleMedium,
+                        color = colors.ink,
+                    )
+                    shownIdeas.forEach { idea ->
+                        GiftRow(session, "✦", idea, secretLine(idea, GiftIdeas.mark(idea, people.me, people::name)), onClick = { onOpen(idea) })
                     }
+                }
+                if (canEdit) {
+                    TextAction(
+                        "Тайная идея — ${member.name} не увидит",
+                        onClick = { sheets.show { WishSheet(session, member.id, ideas, null, categories = categories, ideaFor = member.name, me = people.me) } },
+                        modifier = Modifier.offset(x = (-12).dp).testTag(IDEA_TAG),
+                    )
                 }
                 if (archived.isNotEmpty()) {
                     TextAction(
@@ -217,14 +217,48 @@ fun PersonListScreen(
                     }
                 }
             }
-            if (canEdit) {
-                MainButton(
-                    "Желание",
-                    onClick = { sheets.show { WishSheet(session, member.id, wishes, null, child, categories) } },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
-                )
-            }
+            // Своё в список — тому, кто может его править (ребёнок, профиль без телефона); остальным — тайная идея.
+            MainButton(
+                if (canEdit) "Желание" else GiftIdeas.forWhom(member.name),
+                onClick = {
+                    sheets.show {
+                        if (canEdit) {
+                            WishSheet(session, member.id, wishes, null, child, categories)
+                        } else {
+                            WishSheet(session, member.id, ideas, null, categories = categories, ideaFor = member.name, me = people.me)
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
+            )
         }
+    }
+}
+
+/** Строка желания или идеи в чужом списке: номер (у идеи — «✦»), миниатюра, название, подпись и тайное. */
+@Composable
+private fun GiftRow(session: Session, lead: String, wish: Wish, secretLine: String?, onClick: () -> Unit) {
+    val colors = SemsovetTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(Corners.card)
+            .background(colors.tile)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 72.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.m)
+            .testTag(wishTag(wish.id)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Text(lead, modifier = Modifier.width(30.dp), style = SemsovetTheme.type.headlineSmall, color = colors.kumachText, textAlign = TextAlign.Center)
+        WishThumb(session, wish.photos)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.ink)
+            Wishes.subtitle(wish)?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
+            secretLine?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.kumachText) }
+        }
+        if (Wishes.isNew(wish)) NewMark()
     }
 }
 
@@ -308,6 +342,7 @@ fun WishCardScreen(
     session: Session,
     member: MemberInfo,
     wishes: List<Wish>,
+    ideas: List<Wish>,
     wishId: String,
     canEdit: Boolean,
     records: List<SecretRecord>,
@@ -318,8 +353,16 @@ fun WishCardScreen(
     scroll: ScrollState,
 ) {
     val colors = SemsovetTheme.colors
-    val index = wishes.indexOfFirst { it.id == wishId }
-    val wish = wishes.getOrNull(index)
+    // Номер — по списку владельца без исполненного; идея — без номера, с автором (шаг 2.7).
+    val active = Wishes.active(wishes)
+    val index = active.indexOfFirst { it.id == wishId }
+    val idea = ideas.firstOrNull { it.id == wishId }
+    val wish = active.getOrNull(index) ?: wishes.firstOrNull { it.id == wishId } ?: idea
+    val lead = when {
+        idea != null -> GiftIdeas.mark(idea, people.me, people::name).replaceFirstChar(Char::uppercase)
+        index >= 0 -> "№${index + 1} в списке"
+        else -> "Исполнено"
+    }
     var viewing: Int? by remember { mutableStateOf(null) }
     Column(Modifier.fillMaxSize().testTag(WISH_CARD_TAG)) {
         BackTopBar(wish?.let(Wishes::shownTitle) ?: member.name, onBack)
@@ -330,7 +373,13 @@ fun WishCardScreen(
             if (wish == null) {
                 Text("Этого желания уже нет в списке.", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
             } else {
-                WishDetails(session, member, wishes, wish, index, canEdit, onView = { viewing = it })
+                WishDetails(
+                    session, member, if (idea != null) ideas else wishes, wish, lead,
+                    canEdit = canEdit || idea != null,
+                    ideaFor = member.name.takeIf { idea != null },
+                    me = people.me,
+                    onView = { viewing = it },
+                )
                 SecretBlock(session, member.id, member.name, wish, records, people, clock, zone)
             }
         }
@@ -340,7 +389,17 @@ fun WishCardScreen(
 }
 
 @Composable
-private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>, wish: Wish, index: Int, canEdit: Boolean, onView: (Int) -> Unit) {
+private fun WishDetails(
+    session: Session,
+    member: MemberInfo,
+    wishes: List<Wish>,
+    wish: Wish,
+    lead: String,
+    canEdit: Boolean,
+    ideaFor: String?,
+    me: String,
+    onView: (Int) -> Unit,
+) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val links = LocalUriHandler.current
@@ -373,7 +432,7 @@ private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>
             if (Wishes.isNew(wish)) NewMark()
         }
         Text(
-            listOfNotNull("№${index + 1} в списке", wish.price?.let(Wishes::priceText), wish.category).joinToString(" · "),
+            listOfNotNull(lead, wish.price?.let(Wishes::priceText), wish.category).joinToString(" · "),
             style = SemsovetTheme.type.bodyMedium,
             color = colors.inkMuted,
         )
@@ -394,7 +453,12 @@ private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>
     }
     if (canEdit) {
         TextAction("Изменить", onClick = {
-            sheets.show { WishSheet(session, member.id, wishes, wish, child = member.role == FamilyRole.CHILD, categories = categories) }
+            sheets.show {
+                WishSheet(
+                    session, member.id, wishes, wish, child = ideaFor == null && member.role == FamilyRole.CHILD, categories = categories,
+                    ideaFor = ideaFor, me = me,
+                )
+            }
         }, modifier = Modifier.offset(x = (-12).dp))
     }
 }

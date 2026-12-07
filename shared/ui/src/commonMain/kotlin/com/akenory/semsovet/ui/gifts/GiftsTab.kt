@@ -103,6 +103,8 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
     // Тайное о подарках остальным; своё сервер сюда не присылает (шаг 2.4).
     val secretsFlow = remember(familyKey, ids) { session.gifts.secretsOf(ids) }
     val secrets by secretsFlow.collectAsState(emptyMap())
+    val ideasFlow = remember(familyKey, ids) { session.gifts.ideasOf(ids) }
+    val ideas by ideasFlow.collectAsState(emptyMap())
     val giftPeople = GiftPeople(account.personId, members.associate { it.id to it.name })
     val profilesFlow = remember(familyKey) { session.family.profiles() }
     val profiles by profilesFlow.collectAsState(emptyMap())
@@ -140,14 +142,14 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
                 val canEdit = access.canWrite(account.personId, Scope.wish(member.id))
                 if (wishId != null) {
                     WishCardScreen(
-                        session, member, wishes, wishId, canEdit, secrets[member.id].orEmpty(), giftPeople, clock, zone,
+                        session, member, wishes, ideas[member.id].orEmpty(), wishId, canEdit, secrets[member.id].orEmpty(), giftPeople, clock, zone,
                         onBack = { onRoute(GiftRoutes.person(member.id)) },
                         scroll = wishScroll,
                     )
                 } else {
                     val records = secrets[member.id].orEmpty()
                     PersonListScreen(
-                        session, member, wishes,
+                        session, member, wishes, ideas[member.id].orEmpty(),
                         occasion = ImportantDates.occasion(member.id, dates, today),
                         last = ImportantDates.lastOccasion(member.id, dates, today),
                         budgets = GiftSecrets.budgets(records),

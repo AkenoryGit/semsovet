@@ -1,5 +1,6 @@
 package com.akenory.semsovet.data.gifts
 
+import com.akenory.semsovet.core.gifts.GiftIdeas
 import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.SecretEdit
 import com.akenory.semsovet.core.gifts.SecretRecord
@@ -65,6 +66,27 @@ class GiftsRepo internal constructor(private val session: Session) {
     /** Записать тайные правки в область получателя: в базу сразу, на сервер — обменом. */
     suspend fun apply(recipientId: String, edits: List<SecretEdit>) =
         edits.forEach { session.store().edit(Scope.gift(recipientId), it.entity, it.id, it.fields) }
+
+    /** Тайные идеи для [recipientId] (шаг 2.7): у самого получателя — всегда пусто, сервер их не присылает. */
+    fun ideas(recipientId: String): Flow<List<Wish>> =
+        flow { emitAll(session.store().observe(Scope.gift(recipientId), GiftIdeas.ENTITY)) }
+            .map { records -> GiftIdeas.sorted(records.map { Wishes.parse(it.id, it.fields) }) }
+            .catch { emit(emptyList()) }
+
+    fun ideasOf(personIds: List<String>): Flow<Map<String, List<Wish>>> =
+        if (personIds.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(personIds.map { id -> ideas(id).map { id to it } }) { pairs -> pairs.toMap() }
+        }
+
+    /** Добавить или изменить идею — в тайную область получателя. */
+    suspend fun saveIdea(recipientId: String, before: Wish?, after: Wish) {
+        val changes = Wishes.changes(before, after)
+        if (changes.isNotEmpty()) session.store().edit(Scope.gift(recipientId), GiftIdeas.ENTITY, after.id, changes)
+    }
+
+    suspend fun deleteIdea(recipientId: String, id: String) = session.store().delete(Scope.gift(recipientId), GiftIdeas.ENTITY, id)
 
     private fun secretFlow(recipientId: String, entity: String): Flow<List<SecretRecord>> =
         flow { emitAll(session.store().observe(Scope.gift(recipientId), entity)) }

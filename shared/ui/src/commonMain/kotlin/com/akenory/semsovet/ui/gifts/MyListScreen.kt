@@ -423,6 +423,7 @@ private fun WishRow(session: Session, number: Int, wish: Wish, modifier: Modifie
  *
  * @param wishes список сейчас: новое желание встаёт в конец.
  * @param child список ребёнка: хватает одного фото, название допишут взрослые.
+ * @param ideaFor имя получателя — шторка тайной идеи (шаг 2.7): запись и фото уходят в `gift:<человек>`, автор — [me].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -433,7 +434,10 @@ fun ColumnScope.WishSheet(
     wish: Wish?,
     child: Boolean = false,
     categories: List<String> = Wishes.CATEGORIES,
+    ideaFor: String? = null,
+    me: String? = null,
 ) {
+    val idea = ideaFor != null
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val phone = LocalPhone.current
@@ -448,7 +452,7 @@ fun ColumnScope.WishSheet(
         photoError = null
         scope.launch {
             for (photo in picked) {
-                when (val sent = session.photos.upload(Scope.wish(personId), photo)) {
+                when (val sent = session.photos.upload(if (idea) Scope.gift(personId) else Scope.wish(personId), photo)) {
                     is Outcome.Ok -> photos = (photos + sent.value).take(Wishes.PHOTOS_MAX)
                     is Outcome.Failed -> {
                         photoError = sent.message
@@ -468,7 +472,16 @@ fun ColumnScope.WishSheet(
     var titleError: String? by remember { mutableStateOf(null) }
     var priceError: String? by remember { mutableStateOf(null) }
     var confirmDelete by remember { mutableStateOf(false) }
-    Text(if (wish == null) "Новое желание" else "Желание", style = SemsovetTheme.type.titleLarge, color = colors.ink)
+    Text(
+        when {
+            idea -> if (wish == null) "Тайная идея" else "Идея"
+            wish == null -> "Новое желание"
+            else -> "Желание"
+        },
+        style = SemsovetTheme.type.titleLarge,
+        color = colors.ink,
+    )
+    if (idea) Text("$ideaFor её не увидит. Остальные — в списке, с пометкой, чья идея; голосуют и бронируют как обычно.", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
     TextInput("Ссылка", links, { links = it }, placeholder = "ozon.ru/product/…", helper = "Несколько — через пробел", tag = WISH_LINKS_FIELD_TAG, words = false)
     TextInput("Название", title, { title = it; titleError = null }, placeholder = "Наушники с шумодавом", error = titleError, tag = WISH_TITLE_FIELD_TAG)
     TextInput(
@@ -514,20 +527,21 @@ fun ColumnScope.WishSheet(
                 note = Wishes.note(note),
                 photos = photos,
                 done = wish?.done,
+                ideaBy = wish?.ideaBy ?: me.takeIf { idea },
             )
             scope.launch {
-                session.gifts.save(personId, wish, after)
+                if (idea) session.gifts.saveIdea(personId, wish, after) else session.gifts.save(personId, wish, after)
                 sheets.hide()
             }
         }
     }, modifier = Modifier.fillMaxWidth())
     if (wish != null) {
-        TextAction(if (confirmDelete) "Точно удалить? Нажмите ещё раз" else "Удалить желание", onClick = {
+        TextAction(if (confirmDelete) "Точно удалить? Нажмите ещё раз" else if (idea) "Удалить идею" else "Удалить желание", onClick = {
             if (!confirmDelete) {
                 confirmDelete = true
             } else {
                 scope.launch {
-                    session.gifts.delete(personId, wish.id)
+                    if (idea) session.gifts.deleteIdea(personId, wish.id) else session.gifts.delete(personId, wish.id)
                     sheets.hide()
                 }
             }

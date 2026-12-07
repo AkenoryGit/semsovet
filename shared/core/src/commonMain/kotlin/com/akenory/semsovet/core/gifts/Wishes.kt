@@ -56,6 +56,8 @@ data class Wish(
     val photos: List<WishPhoto> = emptyList(),
     /** Получено — с этого дня желание в «Исполнено» (шаг 2.6). */
     val done: LocalDate? = null,
+    /** Автор тайной идеи ([GiftIdeas], шаг 2.7); у желания — null. */
+    val ideaBy: String? = null,
 )
 
 /** Цена из поля ввода. */
@@ -76,6 +78,7 @@ object Wishes {
     const val NOTE = "note"
     const val PHOTOS = "photos"
     const val DONE = "done"
+    const val IDEA_BY = "idea_by"
 
     const val TITLE_MAX = 80
     const val NOTE_MAX = 200
@@ -103,6 +106,7 @@ object Wishes {
         note = fields[NOTE]?.takeIf { it.isNotBlank() },
         photos = fields[PHOTOS]?.split('\n')?.mapNotNull(WishPhoto::decode).orEmpty(),
         done = fields[DONE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        ideaBy = fields[IDEA_BY]?.takeIf { it.isNotBlank() },
     )
 
     fun fields(wish: Wish): Map<String, String?> = mapOf(
@@ -114,6 +118,7 @@ object Wishes {
         NOTE to wish.note,
         PHOTOS to wish.photos.joinToString("\n") { it.encode() }.ifEmpty { null },
         DONE to wish.done?.toString(),
+        IDEA_BY to wish.ideaBy,
     )
 
     /** Что записать: новое желание — все поля, изменённое — только изменённые. */

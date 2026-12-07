@@ -5,6 +5,7 @@ import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.sync.Scope
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Price
+import com.akenory.semsovet.core.gifts.GiftIdeas
 import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.wire.Account
@@ -181,7 +182,8 @@ class PhonesThroughServerTest {
     }
 
     /**
-     * Тайное шага 2.4 (02-gifts п. 2.3): голос, бронь, общий подарок с долями, комментарий и «куплено» — теми же
+     * Тайное шагов 2.4–2.7 (02-gifts п. 2.3–2.5): голос, бронь, общий подарок с долями, комментарий, «куплено»,
+     * бюджет и тайная идея — теми же
      * правками, что делают экраны. У Нины и Ани всё есть, у Паши в базе телефона — ни одной записи.
      */
     @Test
@@ -206,6 +208,9 @@ class PhonesThroughServerTest {
         iphone.session.gifts.apply(pashaId, GiftSecrets.startGroup(anyaRecords(), "w2", anyaId, newId))
         iphone.session.gifts.apply(pashaId, listOfNotNull(GiftSecrets.comment("w1", anyaId, "Чёрные, не белые", 1, newId())))
         iphone.session.gifts.apply(pashaId, listOf(GiftSecrets.budget("holiday-holiday_new_year", 15_000)))
+        // Тайная идея (шаг 2.7) и голос за неё.
+        iphone.session.gifts.saveIdea(pashaId, null, Wish("i1", "Чехол для телефона", "a", note = "Старый треснул", ideaBy = anyaId))
+        iphone.session.gifts.apply(pashaId, GiftSecrets.vote(anyaRecords(), "i1", anyaId, true, newId))
         nina.sync()
         val ninaRecords = nina.session.gifts.secrets(pashaId).first()
         nina.session.gifts.apply(pashaId, GiftSecrets.share(ninaRecords, "w2", demo.ninaId, 3000, newId))
@@ -218,12 +223,15 @@ class PhonesThroughServerTest {
         assertEquals(listOf("Чёрные, не белые"), seen.getValue("w1").comments.map { it.text })
         assertEquals(3000, GiftSecrets.collected(seen.getValue("w2")))
         assertEquals(iphone.snapshot(gifts), nina.snapshot(gifts))
-        assertEquals(GiftSecrets.ENTITIES.toSet(), iphone.snapshot(gifts).keys.map { it.entity }.toSet())
+        assertEquals(GiftSecrets.ENTITIES.toSet() + GiftIdeas.ENTITY, iphone.snapshot(gifts).keys.map { it.entity }.toSet())
+        assertEquals(listOf("Чехол для телефона"), nina.session.gifts.ideas(pashaId).first().map { it.title })
+        assertEquals(listOf(anyaId), seen.getValue("i1").voters)
 
         // У Паши — ни записи и ни области: ни на экране, ни в базе телефона.
         assertFalse(gifts in fold.store().storedScopes())
         assertTrue(fold.snapshot(gifts).isEmpty())
         assertTrue(fold.session.gifts.secrets(pashaId).first().isEmpty())
+        assertTrue(fold.session.gifts.ideas(pashaId).first().isEmpty())
         assertEquals(2, fold.snapshot(Scope.wish(pashaId)).size, "свои желания у него на месте")
     }
 

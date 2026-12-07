@@ -203,4 +203,53 @@ class FamilyListsUiTest {
         val secrets = runBlocking { phone.session.gifts.secrets(anya.id).first() }
         assertEquals(mapOf("holiday-${com.akenory.semsovet.core.family.Holiday.NEW_YEAR.field}" to 15_000L), GiftSecrets.budgets(secrets))
     }
+
+    /** Тайные идеи (шаг 2.7): «Идея для Ани» — в её тайную область, в списке — «ваша идея», голос — как за желание. */
+    @Test
+    fun secretIdeas() = runComposeUiTest {
+        val phone = TestPhone()
+        val me = phone.home!!.ownerId
+        val anya = phone.server.addMember(phone.home, "Аня", email = "anya@example.com")
+        val tema = phone.server.addMember(phone.home, "Тёма", Role.CHILD)
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(personTag(anya.id))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(personTag(anya.id)).performClick()
+        waitForText("Список пока пустой — можно предложить тайную идею.")
+
+        onNodeWithText("Идея для Ани").performClick()
+        waitForText("Тайная идея")
+        onNodeWithText("Аня её не увидит", substring = true).assertExists()
+        onNodeWithTag(WISH_TITLE_FIELD_TAG).performTextInput("Чехол для телефона")
+        onNodeWithTag(WISH_NOTE_FIELD_TAG).performScrollTo().performTextInput("Старый треснул")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText("ваша идея")
+        onNodeWithText("Тайные идеи").assertExists()
+        val idea = runBlocking { phone.session.gifts.ideas(anya.id).first() }.single()
+        assertEquals("Чехол для телефона", idea.title)
+        assertEquals(me, idea.ideaBy)
+        assertTrue(runBlocking { phone.session.gifts.wishes(anya.id).first() }.isEmpty(), "в списке Ани ничего не появилось")
+
+        // Карточка идеи: «Ваша идея», голос — как за желание.
+        onNodeWithTag(wishTag(idea.id)).performClick()
+        waitForText("Ваша идея")
+        onNodeWithText("Старый треснул").assertExists()
+        onNodeWithTag(VOTE_TAG).performScrollTo().performClick()
+        waitForText("Вы за этот подарок")
+        phone.back.press()
+        waitForText("ваша идея · 1 голос, ваш тоже")
+
+        // Тёма — ребёнок: главная кнопка — «Желание», тайная идея — строкой ниже.
+        phone.back.press()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(personTag(tema.id))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(personTag(tema.id)).performClick()
+        waitForText("Тайная идея — Тёма не увидит")
+        onNodeWithTag(IDEA_TAG).performClick()
+        waitForText("Тёма её не увидит", substring = true)
+        onNodeWithTag(WISH_TITLE_FIELD_TAG).performTextInput("Самокат")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { runBlocking { phone.session.gifts.ideas(tema.id).first() }.singleOrNull()?.title == "Самокат" }
+        assertTrue(runBlocking { phone.session.gifts.wishes(tema.id).first() }.isEmpty())
+    }
 }
