@@ -1,9 +1,19 @@
 package com.akenory.semsovet.server
 
+import com.akenory.semsovet.core.wire.AppVersion
+import com.akenory.semsovet.core.wire.Platform
+
 /**
  * Настройки сервера — из переменных окружения (architecture.md п. 6). На VPS их задаёт файл окружения службы
- * `/etc/semsovet/semsovet.env` с правами только для неё; его пишет выкладка (шаг 1.6). Почта, пуши и прочее
- * добавят шаги, которым они нужны.
+ * `/etc/semsovet/semsovet.env` с правами только для неё; его пишет выкладка (`deploy/setup.sh`).
+ *
+ * - `SEMSOVET_DB_URL`, `SEMSOVET_DB_USER`, `SEMSOVET_DB_PASSWORD` — база PostgreSQL;
+ * - `SEMSOVET_HOST`, `SEMSOVET_PORT` — где слушать (по умолчанию 127.0.0.1:8100: снаружи — только через Caddy);
+ * - `SEMSOVET_SMTP_HOST`, `SEMSOVET_SMTP_PORT` (465), `SEMSOVET_SMTP_TLS` (`ssl`, `starttls`, `none`; по умолчанию —
+ *   по порту), `SEMSOVET_SMTP_USER`, `SEMSOVET_SMTP_PASSWORD`, `SEMSOVET_MAIL_FROM` — ящик для писем с кодами входа
+ *   (шаг 1.7; ящик Планово на Mail.ru, его берёт `setup.sh`). Нет ящика — вход по почте отвечает «не настроен»;
+ * - `SEMSOVET_MIN_ANDROID`, `SEMSOVET_MIN_IOS` — самая старая версия приложения, с которой сервер работает
+ *   («0.1.42»): старее — «Обновите Семсовет». Не заданы — любая.
  */
 data class ServerConfig(
     /** Адрес базы, например `jdbc:postgresql://127.0.0.1:5432/semsovet`. */
@@ -14,6 +24,9 @@ data class ServerConfig(
     val host: String = DEFAULT_HOST,
     /** Свой порт: Планово и Персоналка заняли другие. */
     val port: Int = DEFAULT_PORT,
+    /** Ящик для писем; null — письма не отправляются. */
+    val smtp: SmtpSettings? = null,
+    val minVersions: Map<Platform, AppVersion> = emptyMap(),
 ) {
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
@@ -27,12 +40,38 @@ data class ServerConfig(
             if (required.isNotEmpty()) problems += "не заданы ${required.joinToString(", ")}"
             val dbUrl = value(DB_URL)
             if (dbUrl != null && !dbUrl.startsWith("jdbc:postgresql://")) problems += "$DB_URL должен начинаться с jdbc:postgresql://"
-            val port = value(PORT)?.let { text ->
+            fun port(name: String): Int? = value(name)?.let { text ->
                 text.toIntOrNull()?.takeIf { it in 1..65535 } ?: run {
-                    problems += "$PORT — не номер порта: $text"
+                    problems += "$name — не номер порта: $text"
                     null
                 }
             }
+            val port = port(PORT)
+            val smtp = value(SMTP_HOST)?.let { host ->
+                val smtpPort = port(SMTP_PORT) ?: 465
+                val tls = runCatching { SmtpSecurity.parse(value(SMTP_TLS), smtpPort) }.getOrElse {
+                    problems += it.message.orEmpty()
+                    SmtpSecurity.SSL
+                }
+                val user = value(SMTP_USER).orEmpty()
+                SmtpSettings(
+                    host = host,
+                    port = smtpPort,
+                    security = tls,
+                    user = user,
+                    password = value(SMTP_PASSWORD).orEmpty(),
+                    // Mail.ru принимает письмо только от адреса самого ящика.
+                    from = value(MAIL_FROM) ?: if ('@' in user) "Семсовет <$user>" else "Семсовет <no-reply@planovo-app.ru>",
+                )
+            }
+            val minVersions = mapOf(Platform.ANDROID to MIN_ANDROID, Platform.IOS to MIN_IOS).mapNotNull { (platform, name) ->
+                val text = value(name) ?: return@mapNotNull null
+                val version = AppVersion.parse(text) ?: run {
+                    problems += "$name — не версия вида 0.1.42: $text"
+                    return@mapNotNull null
+                }
+                platform to version
+            }.toMap()
             if (problems.isNotEmpty()) throw IllegalArgumentException("Настройки сервера: ${problems.joinToString("; ")}")
             return ServerConfig(
                 dbUrl = dbUrl!!,
@@ -40,6 +79,8 @@ data class ServerConfig(
                 dbPassword = value(DB_PASSWORD)!!,
                 host = value(HOST) ?: DEFAULT_HOST,
                 port = port ?: DEFAULT_PORT,
+                smtp = smtp,
+                minVersions = minVersions,
             )
         }
 
@@ -48,8 +89,36 @@ data class ServerConfig(
         const val DB_PASSWORD = "SEMSOVET_DB_PASSWORD"
         const val HOST = "SEMSOVET_HOST"
         const val PORT = "SEMSOVET_PORT"
+        const val SMTP_HOST = "SEMSOVET_SMTP_HOST"
+        const val SMTP_PORT = "SEMSOVET_SMTP_PORT"
+        const val SMTP_TLS = "SEMSOVET_SMTP_TLS"
+        const val SMTP_USER = "SEMSOVET_SMTP_USER"
+        const val SMTP_PASSWORD = "SEMSOVET_SMTP_PASSWORD"
+        const val MAIL_FROM = "SEMSOVET_MAIL_FROM"
+        const val MIN_ANDROID = "SEMSOVET_MIN_ANDROID"
+        const val MIN_IOS = "SEMSOVET_MIN_IOS"
     }
 
-    /** Без пароля: строка попадает в журнал службы. */
-    override fun toString() = "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port)"
+    /** Без паролей: строка попадает в журнал службы. */
+    override fun toString(): String {
+        val mail = smtp?.toString() ?: "почта не настроена"
+        val min = minVersions.entries.joinToString(", ") { "${it.key.wire} ≥ ${it.value}" }.ifEmpty { "любые версии" }
+        return "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port, $mail, $min)"
+    }
+}
+
+/** Ящик для писем по SMTP. [from] — «Семсовет <адрес ящика>». */
+data class SmtpSettings(
+    val host: String,
+    val port: Int,
+    val security: SmtpSecurity,
+    val user: String,
+    val password: String,
+    val from: String,
+) {
+    /** Без пароля и без адреса ящика целиком: «smtp.mail.ru:465 ssl, bo***@mail.ru». */
+    override fun toString(): String {
+        val shown = if ('@' in user) user.take(2) + "***@" + user.substringAfter('@') else if (user.isEmpty()) "без входа" else "***"
+        return "почта $host:$port ${security.name.lowercase()}, $shown"
+    }
 }

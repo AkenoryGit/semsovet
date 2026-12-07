@@ -94,5 +94,11 @@ fun <T> Connection.query(sql: String, vararg params: Any?, row: (ResultSet) -> T
         }
     }
 
+/** Первая строка ответа или null, если строк нет. */
+fun <T> Connection.queryOne(sql: String, vararg params: Any?, row: (ResultSet) -> T): T? =
+    prepare(sql, *params).use { ps ->
+        ps.executeQuery().use { rs -> if (rs.next()) row(rs) else null }
+    }
+
 /** Изменение без ответа: число затронутых строк. */
 fun Connection.update(sql: String, vararg params: Any?): Int = prepare(sql, *params).use { it.executeUpdate() }

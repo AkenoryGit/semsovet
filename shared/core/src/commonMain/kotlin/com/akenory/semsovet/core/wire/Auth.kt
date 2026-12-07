@@ -1,0 +1,98 @@
+package com.akenory.semsovet.core.wire
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+// Что ходит между телефоном и сервером (JSON) — одно описание для сервера и приложений, как wire в Планово:
+// разойтись они не могут. Адреса — architecture.md п. 6 и server/README.md.
+
+/** Настройки JSON обмена: неизвестные поля пропускаются — новый сервер не ломает старое приложение. */
+val WireJson: Json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+}
+
+// ---------------------------------------------------------------- вход (шаг 1.7, 01-family п. 1.1)
+
+/** `POST /auth/code`: прислать код на почту. */
+@Serializable
+data class CodeRequest(val email: String)
+
+/** Код отправлен: следующий можно запросить через [resendSeconds] секунд, этот действует [validMinutes] минут. */
+@Serializable
+data class CodeSent(val resendSeconds: Int, val validMinutes: Int)
+
+/** `POST /auth/verify`: код из письма; [deviceName] — имя телефона для «Мои телефоны» («Samsung SM-F976B»). */
+@Serializable
+data class VerifyRequest(val email: String, val code: String, val deviceName: String)
+
+/** Вошли: [token] телефон хранит в Keystore или Связке ключей и шлёт в `Authorization: Bearer …`. */
+@Serializable
+data class LoginResponse(val token: String, val account: Account)
+
+/**
+ * Человек, который вошёл. [personId] — его id в семье (он же автор правок в журнале). [email] — null у ребёнка,
+ * вошедшего по QR (шаг 1.8). [name] пустое, пока человек не назвался (новая семья, шаг 1.8).
+ */
+@Serializable
+data class Account(val personId: String, val email: String?, val name: String)
+
+/**
+ * Телефон в «Мои телефоны»: [signedInAt] — когда вошёл, [lastSeenAt] — когда последний раз был на связи
+ * (с точностью до часа), оба — миллисекунды от 1970 года (UTC). [current] — тот, с которого спрашивают.
+ */
+@Serializable
+data class DeviceInfo(
+    val id: Long,
+    val name: String,
+    val platform: Platform,
+    val signedInAt: Long,
+    val lastSeenAt: Long,
+    val current: Boolean,
+)
+
+/** `GET /auth/devices`: телефоны человека, этот — первым, остальные — кто недавно был на связи. */
+@Serializable
+data class DeviceList(val devices: List<DeviceInfo>)
+
+/** Ответ без данных: «сделано». */
+@Serializable
+data class Done(val ok: Boolean = true)
+
+// ---------------------------------------------------------------- ошибки
+
+/**
+ * Ошибка сервера: [code] — для приложения (см. [ErrorCodes]), [message] — текст для человека, по-русски;
+ * [retryAfter] — через сколько секунд можно снова (у `too_many`).
+ */
+@Serializable
+data class ErrorBody(val code: String, val message: String, val retryAfter: Int? = null)
+
+/** Коды ошибок, на которые приложение отвечает по-своему; остальные — просто показать [ErrorBody.message]. */
+object ErrorCodes {
+    /** Токен не действует (вышли на этом телефоне из «Мои телефоны» другого) — стереть данные и показать вход. */
+    const val UNAUTHORIZED = "unauthorized"
+
+    /** Приложение старее, чем принимает сервер, — «Обновите Семсовет». */
+    const val UPDATE_REQUIRED = "update_required"
+
+    /** Слишком часто — ждать [ErrorBody.retryAfter] секунд. */
+    const val TOO_MANY = "too_many"
+
+    const val INVALID_EMAIL = "invalid_email"
+    const val WRONG_CODE = "wrong_code"
+
+    /** Код устарел или попытки кончились — запросить новый. */
+    const val CODE_EXPIRED = "code_expired"
+
+    /** Почта на сервере не настроена или письмо не ушло. */
+    const val MAIL_DISABLED = "mail_disabled"
+    const val MAIL_FAILED = "mail_failed"
+
+    const val DEVICE_NOT_FOUND = "device_not_found"
+    const val BAD_REQUEST = "bad_request"
+    const val NO_CLIENT = "no_client"
+    const val TOO_LARGE = "too_large"
+    const val SERVER = "server"
+}

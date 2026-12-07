@@ -1,6 +1,6 @@
 # Версии библиотек и плагинов «Семсовета» (шаг 1.1, декабрь 2026) — те же, что в Персоналке на этот день
 # (docs/architecture.md, п. 1): там они уже проверены вместе. Kotlin, AGP и Gradle поднимаются только вместе.
-# Библиотеки добавляют шаги, которым они нужны: база телефона — 1.4, сервер — 1.5.
+# Библиотеки добавляют шаги, которым они нужны: база телефона — 1.4, сервер — 1.5, вход — 1.7.
 
 [versions]
 kotlin = "2.4.21"
@@ -20,6 +20,9 @@ postgresql = "42.7.14"
 hikari = "7.1.0"
 flyway = "13.10.0"
 logback = "1.6.5"
+# Вход (шаг 1.7): что ходит между телефоном и сервером — JSON, одно описание в shared/core (как wire в Планово);
+# плагин сериализации — той же версии, что Kotlin. Версия библиотеки — как в Персоналке.
+kotlinx-serialization = "1.12.0"
 
 android-compileSdk = "37"
 android-targetSdk = "36"
@@ -44,7 +47,13 @@ ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
 ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
 ktor-server-call-logging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor" }
 ktor-server-auto-head-response = { module = "io.ktor:ktor-server-auto-head-response", version.ref = "ktor" }
+ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
+ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages", version.ref = "ktor" }
+ktor-server-body-limit = { module = "io.ktor:ktor-server-body-limit", version.ref = "ktor" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
+ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
@@ -56,6 +65,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

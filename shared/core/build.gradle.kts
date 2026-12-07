@@ -5,6 +5,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    // Что ходит между телефоном и сервером (core/wire, шаг 1.7) — классы @Serializable, одни на обе стороны.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
@@ -28,6 +30,9 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.serialization.json)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
