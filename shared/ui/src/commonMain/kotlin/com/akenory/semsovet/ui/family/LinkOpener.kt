@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import com.akenory.semsovet.core.family.FamilyLink
 import com.akenory.semsovet.core.family.FamilyTexts
 import com.akenory.semsovet.core.family.Links
@@ -14,6 +15,7 @@ import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.ui.components.InfoSheet
 import com.akenory.semsovet.ui.components.LocalLinks
 import com.akenory.semsovet.ui.components.LocalSheets
+import kotlinx.coroutines.launch
 
 /**
  * Пришла ссылка — отсканировали QR-код или открыли `semsovet://` со страницы приглашения (01-family п. 1.1–1.2,
@@ -27,6 +29,7 @@ import com.akenory.semsovet.ui.components.LocalSheets
 fun LinkOpener(session: Session) {
     val links = LocalLinks.current
     val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
     val text by links.link.collectAsState()
     val state by session.state.collectAsState()
     val family by session.family.state.collectAsState()
@@ -42,10 +45,13 @@ fun LinkOpener(session: Session) {
         when (state) {
             is SessionState.UpdateRequired -> Unit
             SessionState.SignedOut -> when (found) {
+                // Вход — не в этом эффекте: take() и сам вход меняют его ключи и отменили бы запрос на полпути.
                 is FamilyLink.ChildLogin -> {
                     links.take()
-                    val result = session.qrLogin(found.code)
-                    if (result is Outcome.Failed) sheets.show { InfoSheet("Не получилось войти", result.message) }
+                    scope.launch {
+                        val result = session.qrLogin(found.code)
+                        if (result is Outcome.Failed) sheets.show { InfoSheet("Не получилось войти", result.message) }
+                    }
                 }
                 is FamilyLink.Invite -> when (val preview = session.family.preview(link)) {
                     is Outcome.Failed -> {
