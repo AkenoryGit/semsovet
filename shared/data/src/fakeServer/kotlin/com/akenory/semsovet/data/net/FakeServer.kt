@@ -1,6 +1,7 @@
 package com.akenory.semsovet.data.net
 
 import com.akenory.semsovet.core.account.Emails
+import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.AppVersion
 import com.akenory.semsovet.core.wire.ClientInfo
@@ -41,11 +42,33 @@ import java.io.IOException
  * Для тестов слоя данных и экранов (`shared/ui`).
  */
 class FakeServer {
-    class Person(val id: String, val email: String, val name: String = "")
+    /**
+     * Человек — и аккаунт, и строка семьи, как `person` на сервере: [email] null у профиля без телефона и у
+     * ребёнка, вошедшего по QR; [familyId] null — без семьи.
+     */
+    class Person(
+        val id: String,
+        val email: String?,
+        var name: String = "",
+        var familyId: String? = null,
+        var role: Role = Role.ADULT,
+        var hasApp: Boolean = true,
+        var left: Boolean = false,
+        var joinedAt: Long = 0,
+        var deleteAt: Long? = null,
+        var notice: String? = null,
+    )
 
-    class Device(val id: Long, val person: Person, val name: String, val platform: Platform, val token: String, val signedInAt: Long, var lastSeenAt: Long)
+    class Device(val id: Long, var person: Person, val name: String, val platform: Platform, val token: String, val signedInAt: Long, var lastSeenAt: Long)
 
+    /** Люди с почтой — по почте. */
     val people = mutableMapOf<String, Person>()
+
+    /** Люди без почты: профили без телефона, вышедшие из семьи, дети после входа по QR. */
+    val others = mutableListOf<Person>()
+
+    val families = mutableListOf<FakeFamily>()
+    val invites = mutableListOf<FakeInvite>()
     val devices = mutableListOf<Device>()
 
     /** Запросы по порядку: «POST /auth/code» и заголовки — для проверок. */
@@ -64,7 +87,8 @@ class FakeServer {
     var now = 1_797_933_600_000L
 
     private val pending = mutableMapOf<String, Int>()
-    private var next = 1L
+    internal var next = 1L
+    private var personCount = 0
 
     /** Человек с почтой [email] уже входил с другого телефона [name], [hoursAgo] часов назад. */
     fun otherPhone(email: String, name: String, platform: Platform = Platform.IOS, hoursAgo: Int = 30): Device {
@@ -81,7 +105,12 @@ class FakeServer {
     /** Клиент сервера для телефона с версией [client]. */
     fun api(client: ClientInfo = ANDROID): SemsovetApi = SemsovetApi(HttpClient(engine), "https://semsovet.test", client)
 
-    private fun person(email: String) = people.getOrPut(email) { Person(id = "p" + (people.size + 1).toString().padStart(31, '0'), email = email) }
+    private fun person(email: String) = people.getOrPut(email) { Person(id = newPersonId(), email = email) }
+
+    internal fun newPersonId(): String = "p" + (++personCount).toString().padStart(31, '0')
+
+    /** Все люди: с почтой и без. */
+    internal fun everyone(): List<Person> = people.values + others
 
     private fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         if (offline) throw IOException("нет сети")
@@ -92,6 +121,7 @@ class FakeServer {
             if (client.version < min) return error(HttpStatusCode.UpgradeRequired, ErrorCodes.UPDATE_REQUIRED, "Обновите Семсовет до версии $min или новее")
         }
         val path = request.url.encodedPath
+        openFamily(this, request, path, client)?.let { return it }
         return when {
             request.method == HttpMethod.Post && path == "/auth/code" -> code(request)
             request.method == HttpMethod.Post && path == "/auth/verify" -> verify(request, client)
@@ -100,6 +130,7 @@ class FakeServer {
                 val device = devices.firstOrNull { it.token == token }
                     ?: return error(HttpStatusCode.Unauthorized, ErrorCodes.UNAUTHORIZED, "Вход устарел — войдите заново")
                 device.lastSeenAt = now
+                family(this, request, path, device)?.let { return it }
                 when {
                     request.method == HttpMethod.Get && path == "/auth/me" -> ok(Account.serializer(), account(device.person))
                     request.method == HttpMethod.Get && path == "/auth/devices" -> ok(DeviceList.serializer(), deviceList(device))
@@ -145,13 +176,17 @@ class FakeServer {
             }
         }
         pending.remove(email)
-        val person = person(email)
-        val device = Device(next++, person, body.deviceName, client.platform, "ss1_test_${next}", now, now)
-        devices += device
-        return ok(LoginResponse.serializer(), LoginResponse(device.token, account(person)))
+        return ok(LoginResponse.serializer(), login(person(email), body.deviceName, client))
     }
 
-    private fun account(person: Person) = Account(person.id, person.email, person.name)
+    internal fun account(person: Person) = Account(person.id, person.email, person.name, person.deleteAt)
+
+    /** Вошли на новом телефоне [person]: токен, как у настоящего сервера. */
+    internal fun login(person: Person, deviceName: String, client: ClientInfo): LoginResponse {
+        val device = Device(next++, person, deviceName, client.platform, "ss1_test_${next}", now, now)
+        devices += device
+        return LoginResponse(device.token, account(person))
+    }
 
     private fun deviceList(current: Device) = DeviceList(
         devices.filter { it.person == current.person }
@@ -159,13 +194,13 @@ class FakeServer {
             .map { DeviceInfo(it.id, it.name, it.platform, it.signedInAt, it.lastSeenAt, current = it == current) },
     )
 
-    private fun <T> body(request: HttpRequestData, serializer: KSerializer<T>): T =
+    internal fun <T> body(request: HttpRequestData, serializer: KSerializer<T>): T =
         WireJson.decodeFromString(serializer, (request.body as TextContent).text)
 
-    private fun <T> MockRequestHandleScope.ok(serializer: KSerializer<T>, value: T) =
+    internal fun <T> MockRequestHandleScope.ok(serializer: KSerializer<T>, value: T) =
         respond(WireJson.encodeToString(serializer, value), HttpStatusCode.OK, JSON)
 
-    private fun MockRequestHandleScope.error(status: HttpStatusCode, code: String, message: String, retryAfter: Int? = null) =
+    internal fun MockRequestHandleScope.error(status: HttpStatusCode, code: String, message: String, retryAfter: Int? = null) =
         respond(WireJson.encodeToString(ErrorBody.serializer(), ErrorBody(code, message, retryAfter)), status, JSON)
 
     companion object {

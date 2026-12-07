@@ -13,7 +13,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.MemoryBox
+import com.akenory.semsovet.data.net.FakeFamily
 import com.akenory.semsovet.data.net.FakeServer
+import com.akenory.semsovet.data.net.familyFor
+import com.akenory.semsovet.data.net.familyJson
+import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.ui.components.NoPhoneActions
 import com.akenory.semsovet.data.net.phone
 import com.akenory.semsovet.data.net.signedInBox
 import com.akenory.semsovet.ui.components.BackHandlerFn
@@ -29,11 +34,23 @@ const val PASHA = "pasha@example.com"
  * Телефон для тестов экранов: сервер в памяти ([FakeServer]) с теми же ответами, что настоящий, вошедший
  * Паша или ещё никто, системная «Назад» ([back]).
  */
-class TestPhone(signedIn: Boolean = true) {
+class TestPhone(signedIn: Boolean = true, family: Boolean = true) {
     val server = FakeServer()
     val box: MemoryBox = if (signedIn) server.signedInBox(PASHA) else MemoryBox()
+
+    /** Семья Паши («Семья Ивановых», он — владелец), если он вошёл и [family]; иначе — «Новая семья». */
+    val home: FakeFamily? = if (signedIn && family) server.familyFor(PASHA) else null
+
+    init {
+        // Телефон уже знает свою семью, как после прошлого запуска: вкладки видны сразу.
+        if (home != null) box.write(Session.FAMILY, server.familyJson(PASHA))
+    }
+
     val session = server.phone(box)
     val back = TestBack()
+
+    /** «Поделиться» и «Скопировать»: что отдали платформе. */
+    val actions = NoPhoneActions()
 }
 
 /**
@@ -82,6 +99,7 @@ fun ComposeUiTest.showApp(phone: TestPhone, size: () -> Pair<Dp, Dp> = { Folded 
                 backHandler = phone.back.fn,
                 clock = { start + mainClock.currentTime },
                 zone = TimeZone.UTC,
+                phone = phone.actions,
             )
         }
     }

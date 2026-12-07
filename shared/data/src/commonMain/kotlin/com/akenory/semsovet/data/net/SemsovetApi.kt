@@ -1,15 +1,30 @@
 package com.akenory.semsovet.data.net
 
 import com.akenory.semsovet.core.account.LoginTexts
+import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.wire.Account
+import com.akenory.semsovet.core.wire.ChildLoginCode
 import com.akenory.semsovet.core.wire.ClientInfo
 import com.akenory.semsovet.core.wire.CodeRequest
 import com.akenory.semsovet.core.wire.CodeSent
+import com.akenory.semsovet.core.wire.CreateFamilyRequest
 import com.akenory.semsovet.core.wire.DeviceList
 import com.akenory.semsovet.core.wire.Done
 import com.akenory.semsovet.core.wire.ErrorBody
 import com.akenory.semsovet.core.wire.ErrorCodes
+import com.akenory.semsovet.core.wire.FamilyState
+import com.akenory.semsovet.core.wire.InviteCreated
+import com.akenory.semsovet.core.wire.InviteLoginRequest
+import com.akenory.semsovet.core.wire.InvitePreview
+import com.akenory.semsovet.core.wire.InviteRequest
+import com.akenory.semsovet.core.wire.JoinRequest
+import com.akenory.semsovet.core.wire.LeaveRequest
 import com.akenory.semsovet.core.wire.LoginResponse
+import com.akenory.semsovet.core.wire.MemberChange
+import com.akenory.semsovet.core.wire.OwnerRequest
+import com.akenory.semsovet.core.wire.ProfileRequest
+import com.akenory.semsovet.core.wire.QrLoginRequest
+import com.akenory.semsovet.core.wire.RenameFamilyRequest
 import com.akenory.semsovet.core.wire.VerifyRequest
 import com.akenory.semsovet.core.wire.WireJson
 import io.ktor.client.HttpClient
@@ -66,6 +81,75 @@ class SemsovetApi(
 
     /** `POST /auth/logout`: выйти на этом телефоне. */
     suspend fun logout(token: String): Done = send(HttpMethod.Post, "/auth/logout", token, Done.serializer())
+
+    // ------------------------------------------------------------ семья (шаг 1.8, server/README.md → «Семья»)
+
+    /** `GET /family`: человек, его семья (null — «Новая семья») и почему семьи больше нет. */
+    suspend fun family(token: String): FamilyState = send(HttpMethod.Get, "/family", token, FamilyState.serializer())
+
+    /** `POST /family`: новая семья, её создатель — владелец. */
+    suspend fun createFamily(token: String, familyName: String, name: String): FamilyState =
+        send(HttpMethod.Post, "/family", token, FamilyState.serializer(), body(CreateFamilyRequest.serializer(), CreateFamilyRequest(familyName, name)))
+
+    /** `PATCH /family`: новое название. */
+    suspend fun renameFamily(token: String, familyName: String): FamilyState =
+        send(HttpMethod.Patch, "/family", token, FamilyState.serializer(), body(RenameFamilyRequest.serializer(), RenameFamilyRequest(familyName)))
+
+    /** `DELETE /family`: удалить семью (владелец). */
+    suspend fun deleteFamily(token: String): FamilyState = send(HttpMethod.Delete, "/family", token, FamilyState.serializer())
+
+    /** `POST /family/invites`: приглашение с ролью [role] или на место профиля [personId]. */
+    suspend fun invite(token: String, role: Role, personId: String?): InviteCreated =
+        send(HttpMethod.Post, "/family/invites", token, InviteCreated.serializer(), body(InviteRequest.serializer(), InviteRequest(role, personId)))
+
+    /** `DELETE /family/invites/{id}`: отменить приглашение. */
+    suspend fun cancelInvite(token: String, id: Long): FamilyState =
+        send(HttpMethod.Delete, "/family/invites/$id", token, FamilyState.serializer())
+
+    /** `GET /invites/{code}`: куда зовут — до входа и до ответа. */
+    suspend fun invitePreview(code: String): InvitePreview = send(HttpMethod.Get, "/invites/$code", null, InvitePreview.serializer())
+
+    /** `POST /family/join`: принять приглашение; [name] — если ещё не назвались. */
+    suspend fun join(token: String, code: String, name: String): FamilyState =
+        send(HttpMethod.Post, "/family/join", token, FamilyState.serializer(), body(JoinRequest.serializer(), JoinRequest(code, name)))
+
+    /** `POST /auth/invite`: принять приглашение ребёнка без почты и войти. */
+    suspend fun inviteLogin(code: String, deviceName: String, name: String): LoginResponse =
+        send(HttpMethod.Post, "/auth/invite", null, LoginResponse.serializer(), body(InviteLoginRequest.serializer(), InviteLoginRequest(code, deviceName, name)))
+
+    /** `POST /auth/qr`: войти по QR-коду «Войти на его телефоне». */
+    suspend fun qrLogin(code: String, deviceName: String): LoginResponse =
+        send(HttpMethod.Post, "/auth/qr", null, LoginResponse.serializer(), body(QrLoginRequest.serializer(), QrLoginRequest(code, deviceName)))
+
+    /** `POST /family/profiles`: человек без приложения. */
+    suspend fun addProfile(token: String, name: String, role: Role): FamilyState =
+        send(HttpMethod.Post, "/family/profiles", token, FamilyState.serializer(), body(ProfileRequest.serializer(), ProfileRequest(name, role)))
+
+    /** `PATCH /family/members/{id}`: имя и роль; null — не менять. */
+    suspend fun changeMember(token: String, id: String, name: String?, role: Role?): FamilyState =
+        send(HttpMethod.Patch, "/family/members/$id", token, FamilyState.serializer(), body(MemberChange.serializer(), MemberChange(name, role)))
+
+    /** `DELETE /family/members/{id}`: удалить из семьи; [forget] — стереть и его желания. */
+    suspend fun removeMember(token: String, id: String, forget: Boolean): FamilyState =
+        send(HttpMethod.Delete, "/family/members/$id" + if (forget) "?forget=true" else "", token, FamilyState.serializer())
+
+    /** `POST /family/members/{id}/login`: QR-код входа без почты на 10 минут. */
+    suspend fun childLogin(token: String, id: String): ChildLoginCode =
+        send(HttpMethod.Post, "/family/members/$id/login", token, ChildLoginCode.serializer())
+
+    /** `POST /family/leave`: выйти из семьи; [forget] — стереть и свои желания. */
+    suspend fun leave(token: String, forget: Boolean): FamilyState =
+        send(HttpMethod.Post, "/family/leave", token, FamilyState.serializer(), body(LeaveRequest.serializer(), LeaveRequest(forget)))
+
+    /** `POST /family/owner`: передать семью взрослому. */
+    suspend fun transferOwner(token: String, personId: String): FamilyState =
+        send(HttpMethod.Post, "/family/owner", token, FamilyState.serializer(), body(OwnerRequest.serializer(), OwnerRequest(personId)))
+
+    /** `DELETE /auth/account`: удалить аккаунт через 7 дней. */
+    suspend fun deleteAccount(token: String): FamilyState = send(HttpMethod.Delete, "/auth/account", token, FamilyState.serializer())
+
+    /** `POST /auth/account/restore`: отменить удаление аккаунта. */
+    suspend fun restoreAccount(token: String): FamilyState = send(HttpMethod.Post, "/auth/account/restore", token, FamilyState.serializer())
 
     private fun <T> body(serializer: KSerializer<T>, value: T): String = WireJson.encodeToString(serializer, value)
 

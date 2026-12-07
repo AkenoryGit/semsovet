@@ -52,7 +52,8 @@ class LoginUiTest {
 
         onNodeWithTag(CODE_TAG).performTextInput(FakeServer.CODE)
 
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        // Вошёл новый человек — семьи у него ещё нет (шаг 1.8а).
+        waitForText("Создать семью")
         assertNotNull(phone.box.read(Session.TOKEN))
         assertEquals("Samsung SM-F976B", phone.server.devices.single().name)
     }

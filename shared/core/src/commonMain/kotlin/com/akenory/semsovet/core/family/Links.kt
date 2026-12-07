@@ -84,6 +84,14 @@ object Links {
         }
     }
 
+    /**
+     * Ссылка где-то в тексте: вставили сообщение целиком («Паша зовёт вас в Семсовет: https://…/i/<код>»).
+     * Берётся первая подходящая; знаки препинания вокруг не мешают.
+     */
+    fun find(text: String): FamilyLink? = parse(text) ?: text.split(Regex("\\s+"))
+        .map { it.trim('.', ',', ';', ':', '!', '?', '«', '»', '"', '(', ')', '<', '>') }
+        .firstNotNullOfOrNull(::parse)
+
     private fun FamilyLink.path(): String = when (this) {
         is FamilyLink.Invite -> INVITE
         is FamilyLink.ChildLogin -> LOGIN

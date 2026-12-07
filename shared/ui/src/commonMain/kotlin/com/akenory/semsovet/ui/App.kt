@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,10 +30,15 @@ import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.ui.components.BackHandlerFn
+import com.akenory.semsovet.ui.components.LocalPhone
+import com.akenory.semsovet.ui.components.NoPhoneActions
+import com.akenory.semsovet.ui.components.PhoneActions
 import com.akenory.semsovet.ui.components.NoBack
 import com.akenory.semsovet.ui.components.SheetHost
 import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
+import com.akenory.semsovet.ui.family.NewFamilyScreen
+import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
 import com.akenory.semsovet.ui.shell.AppShell
 import com.akenory.semsovet.ui.shell.TabIcons
@@ -54,6 +61,7 @@ import kotlin.time.Clock
  * @param backHandler системная «Назад» (на Android — `BackHandler`): с экрана кода — к почте, из «Мои телефоны» —
  *   в «Ещё», с вкладки, отличной от Главной, — на Главную; с Главной приложение закрывается.
  * @param clock часы телефона, миллисекунды UTC; [zone] — его пояс. Тесты подставляют свои.
+ * @param phone «Поделиться» и «Скопировать» платформы.
  */
 @Composable
 fun SemsovetApp(
@@ -63,8 +71,10 @@ fun SemsovetApp(
     backHandler: BackHandlerFn = NoBack,
     clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     zone: TimeZone = TimeZone.currentSystemDefault(),
+    phone: PhoneActions = NoPhoneActions(),
 ) {
     SemsovetTheme(darkTheme) {
+        CompositionLocalProvider(LocalPhone provides phone) {
         SheetHost(backHandler) { back ->
             val state by session.state.collectAsState()
             // При запуске: действует ли вход (вдруг с другого телефона из «Мои телефоны» вышли) и свежий профиль.
@@ -75,24 +85,48 @@ fun SemsovetApp(
                 is SessionState.UpdateRequired -> UpdateScreen(s.message, platform, session)
             }
         }
+        }
     }
 }
 
-/** Вкладки вошедшего. Выбранная вкладка и открытые «Мои телефоны» — над веткой «широкий / узкий» в оболочке. */
+/**
+ * Вошедший: семьи нет — «Новая семья» (шаг 1.8а), иначе вкладки. Пока семья неизвестна (только что вошли,
+ * ответа ещё нет) — пустой экран; без связи — вкладки: человек работает со своими данными.
+ * Выбранная вкладка и открытое в «Ещё» — над веткой «широкий / узкий» в оболочке.
+ */
 @Composable
 private fun SignedInApp(session: Session, account: Account, backHandler: BackHandlerFn, clock: () -> Long, zone: TimeZone) {
     // Хранится имя: так оно переживает и пересоздание окна, и выгрузку из памяти.
     var saved by rememberSaveable { mutableStateOf(Tab.HOME.name) }
-    var devicesOpen by rememberSaveable { mutableStateOf(false) }
-    val tab = Tab.fromSaved(saved)
-    val inDevices = tab == Tab.MORE && devicesOpen
-    backHandler(inDevices || tab != Tab.HOME) {
-        if (inDevices) devicesOpen = false else saved = Tab.HOME.name
+    var moreRoute by rememberSaveable { mutableStateOf("") }
+    val familyState by session.family.state.collectAsState()
+    var checked by remember(account.personId) { mutableStateOf(false) }
+    LaunchedEffect(account.personId) {
+        session.family.refresh()
+        checked = true
     }
-    AppShell(selected = tab, onSelect = { saved = it.name }) { current ->
-        when (current) {
-            Tab.MORE -> MoreTab(session, account, devicesOpen, onDevices = { devicesOpen = it }, clock = clock, zone = zone)
-            else -> EmptyTab(current)
+    val current = familyState
+    if (current != null && current.family == null) {
+        LaunchedEffect(Unit) {
+            saved = Tab.HOME.name
+            moreRoute = ""
+        }
+        NewFamilyScreen(session, account, current.notice)
+        return
+    }
+    if (current == null && !checked) {
+        Box(Modifier.fillMaxSize().background(SemsovetTheme.colors.paper))
+        return
+    }
+    val tab = Tab.fromSaved(saved)
+    val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
+    backHandler(inMore || tab != Tab.HOME) {
+        if (inMore) moreRoute = MoreRoutes.up(moreRoute) else saved = Tab.HOME.name
+    }
+    AppShell(selected = tab, onSelect = { saved = it.name }) { shown ->
+        when (shown) {
+            Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
+            else -> EmptyTab(shown)
         }
     }
 }

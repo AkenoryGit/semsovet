@@ -67,4 +67,12 @@ class LinksTest {
         assertEquals(32, Links.ALPHABET.toSet().size)
         assertTrue(Links.ALPHABET.none { it in "ilou" })
     }
+
+    @Test
+    fun linkInsideMessage() {
+        val code = "7q4km2" + "0".repeat(18)
+        assertEquals(FamilyLink.Invite(code), Links.find("Паша зовёт вас в Семсовет: https://semsovet.planovo-app.ru/i/$code."))
+        assertEquals(FamilyLink.ChildLogin(code), Links.find("(semsovet://q/$code)"))
+        assertEquals(null, Links.find("Приходи в гости https://example.com/i/$code"))
+    }
 }
