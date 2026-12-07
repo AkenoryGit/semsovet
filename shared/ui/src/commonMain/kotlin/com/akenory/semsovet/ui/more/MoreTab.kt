@@ -1,82 +1,125 @@
 package com.akenory.semsovet.ui.more
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.akenory.semsovet.core.family.FamilyTexts
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.data.account.Session
-import com.akenory.semsovet.ui.components.IconTile
+import com.akenory.semsovet.ui.components.Banner
+import com.akenory.semsovet.ui.components.ConfirmSheet
+import com.akenory.semsovet.ui.components.Group
 import com.akenory.semsovet.ui.components.Icons
+import com.akenory.semsovet.ui.components.ListRow
+import com.akenory.semsovet.ui.components.LocalSheets
+import com.akenory.semsovet.ui.components.RowIcon
+import com.akenory.semsovet.ui.components.TextAction
+import com.akenory.semsovet.ui.family.DEVICES
+import com.akenory.semsovet.ui.family.FamilyCalls
+import com.akenory.semsovet.ui.family.FamilyScreen
+import com.akenory.semsovet.ui.family.FamilySettingsScreen
+import com.akenory.semsovet.ui.family.MemberScreen
+import com.akenory.semsovet.ui.family.SETTINGS
 import com.akenory.semsovet.ui.shell.LocalWide
 import com.akenory.semsovet.ui.shell.TopBar
 import com.akenory.semsovet.ui.shell.TwoPane
-import com.akenory.semsovet.ui.theme.Corners
 import com.akenory.semsovet.ui.theme.SemsovetTheme
-import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.datetime.TimeZone
 
-const val DEVICES_ROW_TAG = "more-devices"
+const val FAMILY_ROW_TAG = "more-family"
 
 /**
- * Вкладка «Ещё» (шаг 1.7а): кто вошёл и «Мои телефоны» — пока нет экрана «Семья» (шаг 1.10), где им место по ТЗ.
- * На сложенном Fold и iPhone «Мои телефоны» открываются стопкой поверх списка, на разложенном — справа.
+ * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
+ * «family» — «Семья», «family/devices», «family/settings», «family/member/<id>».
+ */
+object MoreRoutes {
+    const val FAMILY = "family"
+
+    /** «Назад»: из экрана внутри «Семьи» — в «Семью», из «Семьи» — в список. */
+    fun up(route: String): String = if (route.contains('/')) FAMILY else ""
+
+    /** Экран внутри «Семьи»: «devices», «settings», «member/<id>» или "". */
+    fun sub(route: String): String = route.substringAfter("$FAMILY/", "")
+}
+
+/**
+ * Вкладка «Ещё»: кто вошёл, «Семья» (шаг 1.8а) и в ней — «Мои телефоны», люди, настройки. На сложенном
+ * Fold и iPhone экраны открываются стопкой, на разложенном — «Семья» слева, открытое — справа.
  *
- * @param devicesOpen открыты ли «Мои телефоны» — хранится в приложении, над веткой «широкий / узкий», как и
- *   сам список ([DevicesHolder]): сложение Fold не закрывает экран и не перезапрашивает список.
+ * @param route что открыто ([MoreRoutes]) — хранится в приложении, над веткой «широкий / узкий», как и
+ *   прокрутка «Семьи» и список телефонов: сложение Fold ничего не сбрасывает.
  */
 @Composable
 fun MoreTab(
     session: Session,
     account: Account,
-    devicesOpen: Boolean,
-    onDevices: (Boolean) -> Unit,
+    route: String,
+    onRoute: (String) -> Unit,
     clock: () -> Long,
     zone: TimeZone,
 ) {
     val scope = rememberCoroutineScope()
-    val holder = remember(session) { DevicesHolder(session, scope) }
-    LaunchedEffect(devicesOpen) { if (devicesOpen) holder.load() }
+    val devices = remember(session) { DevicesHolder(session, scope) }
+    val familyScroll = rememberScrollState()
+    val state by session.family.state.collectAsState()
+    val sub = MoreRoutes.sub(route)
+    val inFamily = route.startsWith(MoreRoutes.FAMILY)
+    LaunchedEffect(sub == DEVICES) { if (sub == DEVICES) devices.load() }
+    LaunchedEffect(inFamily) { if (inFamily) session.family.refresh() }
     val wide = LocalWide.current
+
+    @Composable
+    fun Opened(onBack: (() -> Unit)?) {
+        when {
+            sub == DEVICES -> DevicesScreen(devices, onBack, clock = clock, zone = zone)
+            sub == SETTINGS -> FamilySettingsScreen(session, account, state, onBack)
+            sub.startsWith("member/") -> MemberScreen(session, account, state, sub.removePrefix("member/"), onBack, zone)
+        }
+    }
+
     TwoPane(
         list = {
-            if (devicesOpen && !wide) {
-                DevicesScreen(holder, onBack = { onDevices(false) }, clock = clock, zone = zone)
-            } else {
-                MoreMenu(account, selected = devicesOpen && wide, onDevices = { onDevices(true) })
+            when {
+                sub.isNotEmpty() && !wide -> Opened(onBack = { onRoute(MoreRoutes.FAMILY) })
+                inFamily -> FamilyScreen(
+                    session,
+                    account,
+                    state,
+                    selected = if (wide) sub else null,
+                    onOpen = { onRoute("${MoreRoutes.FAMILY}/$it") },
+                    onBack = { onRoute("") },
+                    scroll = familyScroll,
+                    zone = zone,
+                )
+                else -> MoreMenu(session, account, selected = false, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
             }
         },
         detail = {
-            if (devicesOpen) {
-                DevicesScreen(holder, onBack = null, clock = clock, zone = zone)
+            if (sub.isNotEmpty()) {
+                Opened(onBack = null)
             } else {
                 Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
                     Text(
-                        "Выберите слева, что открыть",
+                        if (inFamily) "Выберите человека слева" else "Выберите слева, что открыть",
                         modifier = Modifier.widthIn(max = 320.dp),
                         style = SemsovetTheme.type.bodyMedium,
                         color = SemsovetTheme.colors.inkMuted,
@@ -88,49 +131,47 @@ fun MoreTab(
     )
 }
 
-/** Список «Ещё»: кто вошёл, «Мои телефоны». Документы, семья, даты и настройки придут со своими шагами. */
+/** Список «Ещё»: кто вошёл, «Семья», «Удалить аккаунт». Документы, даты и настройки придут со своими шагами. */
 @Composable
-private fun MoreMenu(account: Account, selected: Boolean, onDevices: () -> Unit) {
-    val colors = SemsovetTheme.colors
+private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFamily: () -> Unit, zone: TimeZone) {
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    val calls = remember { FamilyCalls(scope) }
+    val state by session.family.state.collectAsState()
     Column(Modifier.fillMaxSize()) {
         TopBar("Ещё")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.screen, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
         ) {
+            account.deleteAt?.let { at ->
+                Banner(FamilyTexts.accountDeletes(at, zone), action = "Отменить", onAction = { calls.run({ session.family.restoreAccount() }) })
+            }
+            calls.error?.let { Text(it, style = SemsovetTheme.type.bodyMedium, color = SemsovetTheme.colors.kumachText) }
             val email = account.email
             val title = account.name.ifBlank { email ?: "Вы вошли" }
             val subtitle = if (account.name.isNotBlank()) email else "Вы вошли по этой почте"
-            Column(Modifier.clip(Corners.card), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().background(colors.tile).heightIn(min = 72.dp).padding(start = Spacing.l, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    IconTile(Icons.User)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(title, style = SemsovetTheme.type.titleMedium, color = colors.ink)
-                        if (subtitle != null) Text(subtitle, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
+            Group {
+                ListRow(title, subtitle, leading = { RowIcon(Icons.User) })
+                ListRow(
+                    "Семья",
+                    state?.family?.let { FamilyTexts.summary(it) } ?: "Люди, приглашения, мои телефоны",
+                    leading = { RowIcon(Icons.UserPlus) },
+                    modifier = Modifier.testTag(FAMILY_ROW_TAG),
+                    selected = selected,
+                    onClick = onFamily,
+                )
+            }
+            if (account.deleteAt == null) {
+                TextAction("Удалить аккаунт", onClick = {
+                    sheets.show {
+                        ConfirmSheet(
+                            title = "Удалить аккаунт?",
+                            text = "Через 7 дней сотрутся ваши желания, голоса и закрытые папки, телефоны выйдут. До этого удаление можно отменить здесь же.",
+                            confirm = "Удалить аккаунт",
+                        ) { calls.run({ session.family.deleteAccount() }) }
                     }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (selected) colors.blush else colors.tile)
-                        .clickable(role = Role.Button, onClick = onDevices)
-                        .heightIn(min = 72.dp)
-                        .padding(start = Spacing.l, end = Spacing.m, top = Spacing.s, bottom = Spacing.s)
-                        .testTag(DEVICES_ROW_TAG),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    IconTile(Icons.Phone)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Мои телефоны", style = SemsovetTheme.type.titleMedium, color = colors.ink)
-                        Text("Где вы вошли в Семсовет", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
-                    }
-                    Icon(Icons.Chevron, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(Sizes.iconSmall))
-                }
+                }, modifier = Modifier.padding(top = Spacing.s).offset(x = (-12).dp))
             }
         }
     }

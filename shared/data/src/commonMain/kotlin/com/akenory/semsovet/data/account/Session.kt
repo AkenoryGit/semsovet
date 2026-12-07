@@ -3,9 +3,11 @@ package com.akenory.semsovet.data.account
 import com.akenory.semsovet.core.account.Emails
 import com.akenory.semsovet.core.account.LoginCodes
 import com.akenory.semsovet.core.account.LoginTexts
+import com.akenory.semsovet.core.family.FamilyRules
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.DeviceInfo
 import com.akenory.semsovet.core.wire.ErrorCodes
+import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.net.ApiError
@@ -56,6 +58,9 @@ class Session(
 
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
+    /** Семья вошедшего (шаг 1.8а): состав, приглашения, выход и удаление. */
+    val family: FamilyRepo = FamilyRepo(this, box)
+
     /** «Получить код»: письмо на [email]. Неверный адрес до сервера не уходит. */
     suspend fun requestCode(email: String): Outcome<CodeRequested> {
         val clean = Emails.normalize(email) ?: return Outcome.Failed(FORM, LoginTexts.EMAIL_WRONG)
@@ -70,15 +75,29 @@ class Session(
         val clean = Emails.normalize(email) ?: return Outcome.Failed(FORM, LoginTexts.EMAIL_WRONG)
         val digits = LoginCodes.clean(code)
         if (!LoginCodes.isComplete(digits)) return Outcome.Failed(FORM, "Введите все ${LoginCodes.LENGTH} цифр")
-        return call {
-            val login = api.verify(clean, digits, deviceName)
-            data.wipe()
-            box.write(TOKEN, login.token)
-            remember(login.account)
-            data.store()
-            _state.value = SessionState.SignedIn(login.account)
-            login.account
-        }
+        return call { signedInWith(api.verify(clean, digits, deviceName)) }
+    }
+
+    /**
+     * «Войти по QR-коду» (01-family п. 1.1): код, который взрослый показал в «Семья → Тёма → Войти на его
+     * телефоне». Вошли — как после почты: прежние данные телефона стираются.
+     */
+    suspend fun qrLogin(code: String): Outcome<Account> = call { signedInWith(api.qrLogin(code, deviceName)) }
+
+    /** Приглашение ребёнка без почты: имя ([name]) и сразу в семье. */
+    suspend fun inviteLogin(code: String, name: String): Outcome<Account> {
+        val clean = FamilyRules.cleanName(name) ?: return Outcome.Failed(FORM, FamilyRepo.NAME_WRONG)
+        return call { signedInWith(api.inviteLogin(code, deviceName, clean)) }
+    }
+
+    private suspend fun signedInWith(login: LoginResponse): Account {
+        data.wipe()
+        family.clear()
+        box.write(TOKEN, login.token)
+        remember(login.account)
+        data.store()
+        _state.value = SessionState.SignedIn(login.account)
+        return login.account
     }
 
     /**
@@ -91,11 +110,7 @@ class Session(
             _state.value = SessionState.SignedOut
             return Outcome.Ok(Unit)
         }
-        return call {
-            val account = api.me(token)
-            remember(account)
-            _state.value = SessionState.SignedIn(account)
-        }
+        return call { accountChanged(api.me(token)) }
     }
 
     /** «Мои телефоны»: этот — первым. */
@@ -128,6 +143,29 @@ class Session(
         return Outcome.Ok(Unit)
     }
 
+    /** Запрос вошедшего — для семьи и обмена: токен, 401 — выход со стиранием, 426 — «Обновите». */
+    internal suspend fun <T> authorized(block: suspend (SemsovetApi, String) -> T): Outcome<T> = signedIn { token -> block(api, token) }
+
+    /** Запрос без входа: что за приглашение. */
+    internal suspend fun <T> open(block: suspend (SemsovetApi) -> T): Outcome<T> = call { block(api) }
+
+    /**
+     * Сервер прислал свежего человека. Сменился `personId` (вышел из семьи, его удалили, принял профиль) —
+     * данные прежней семьи на телефоне стираются: новая семья не должна видеть старых тайн и наоборот.
+     */
+    internal suspend fun accountChanged(account: Account) {
+        val before = (_state.value as? SessionState.SignedIn)?.account
+        if (before != null && before.personId != account.personId) data.wipe()
+        remember(account)
+        _state.value = SessionState.SignedIn(account)
+    }
+
+    /** Кто вошёл, если вошёл. */
+    internal fun account(): Account? = (_state.value as? SessionState.SignedIn)?.account
+
+    /** Стереть данные семьи на телефоне, оставив вход: семью удалили или человек перешёл в другую. */
+    internal suspend fun wipeData() = data.wipe()
+
     private suspend fun <T> signedIn(block: suspend (String) -> T): Outcome<T> {
         val token = box.read(TOKEN) ?: run {
             signOut()
@@ -154,6 +192,7 @@ class Session(
         data.wipe()
         box.write(TOKEN, null)
         box.write(ACCOUNT, null)
+        family.clear()
         _state.value = SessionState.SignedOut
     }
 
@@ -170,6 +209,7 @@ class Session(
         /** Ключи в [SecretBox]. */
         const val TOKEN = "token"
         const val ACCOUNT = "account"
+        const val FAMILY = "family"
 
         /** Код ошибки формы — до сервера запрос не дошёл. */
         const val FORM = "form"

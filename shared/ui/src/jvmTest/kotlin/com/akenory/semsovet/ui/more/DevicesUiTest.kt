@@ -21,6 +21,7 @@ import com.akenory.semsovet.ui.TestPhone
 import com.akenory.semsovet.ui.Unfolded
 import com.akenory.semsovet.ui.components.BACK_TAG
 import com.akenory.semsovet.ui.components.SHEET_TAG
+import com.akenory.semsovet.ui.family.DEVICES_ROW_TAG
 import com.akenory.semsovet.ui.shell.DETAIL_PANE_TAG
 import com.akenory.semsovet.ui.shell.tabTag
 import com.akenory.semsovet.ui.showApp
@@ -31,11 +32,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** «Мои телефоны» в «Ещё» (шаг 1.7а): список, выход на потерянном и на своём, 401, «Назад», разложенный Fold. */
+/** «Мои телефоны» в «Ещё → Семья» (шаги 1.7а, 1.8а): список, выход на потерянном и на своём, 401, «Назад», разложенный Fold. */
 @OptIn(ExperimentalTestApi::class)
 class DevicesUiTest {
     private fun ComposeUiTest.openDevices() {
         onNodeWithTag(tabTag(Tab.MORE)).performClick()
+        onNodeWithTag(FAMILY_ROW_TAG).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(DEVICES_ROW_TAG)).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(DEVICES_ROW_TAG).performClick()
         waitForText("Этот телефон")
     }
@@ -52,8 +55,7 @@ class DevicesUiTest {
 
         onNodeWithTag(tabTag(Tab.MORE)).performClick()
         onNodeWithText(PASHA).assertExists()
-        onNodeWithTag(DEVICES_ROW_TAG).performClick()
-        waitForText("Этот телефон")
+        openDevices()
 
         onNodeWithText("Samsung SM-F976B").assertExists()
         onNodeWithText("iPhone · был на связи вчера").assertExists()
@@ -110,20 +112,22 @@ class DevicesUiTest {
         phone.server.devices.clear()
 
         onNodeWithTag(tabTag(Tab.MORE)).performClick()
-        onNodeWithTag(DEVICES_ROW_TAG).performClick()
+        onNodeWithTag(FAMILY_ROW_TAG).performClick()
 
         waitForText("Получить код")
         assertNull(phone.box.read(Session.TOKEN))
     }
 
     @Test
-    fun backGoesFromDevicesToMoreThenHome() = runComposeUiTest {
+    fun backGoesFromDevicesToFamilyToMoreThenHome() = runComposeUiTest {
         val phone = TestPhone()
         showApp(phone)
         openDevices()
 
         runOnIdle { assertTrue(phone.back.press()) }
         onNodeWithTag(DEVICES_ROW_TAG).assertExists()
+        runOnIdle { assertTrue(phone.back.press()) }
+        onNodeWithTag(FAMILY_ROW_TAG).assertExists()
         onNodeWithTag(tabTag(Tab.MORE)).assertIsSelected()
 
         runOnIdle { assertTrue(phone.back.press()) }
@@ -143,7 +147,7 @@ class DevicesUiTest {
 
         openDevices()
         onNode(hasText("Этот телефон") and hasAnyAncestor(hasTestTag(DETAIL_PANE_TAG))).assertExists()
-        onNodeWithTag(BACK_TAG).assertDoesNotExist()
+        onNode(hasTestTag(BACK_TAG) and hasAnyAncestor(hasTestTag(DETAIL_PANE_TAG))).assertDoesNotExist()
 
         size = Folded
         waitForIdle()
