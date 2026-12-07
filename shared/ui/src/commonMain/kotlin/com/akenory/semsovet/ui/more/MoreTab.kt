@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.family.FamilyTexts
+import com.akenory.semsovet.core.family.Profile
+import com.akenory.semsovet.core.format.Dates
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.ui.components.Banner
@@ -34,12 +36,15 @@ import com.akenory.semsovet.ui.components.RowIcon
 import com.akenory.semsovet.ui.components.TextAction
 import com.akenory.semsovet.ui.family.ChildLoginHolder
 import com.akenory.semsovet.ui.family.ChildLoginScreen
+import com.akenory.semsovet.ui.family.DATES
 import com.akenory.semsovet.ui.family.DEVICES
-import com.akenory.semsovet.ui.family.LOGIN
-import com.akenory.semsovet.ui.family.MEMBER
+import com.akenory.semsovet.ui.family.DatesData
+import com.akenory.semsovet.ui.family.DatesScreen
 import com.akenory.semsovet.ui.family.FamilyCalls
 import com.akenory.semsovet.ui.family.FamilyScreen
 import com.akenory.semsovet.ui.family.FamilySettingsScreen
+import com.akenory.semsovet.ui.family.LOGIN
+import com.akenory.semsovet.ui.family.MEMBER
 import com.akenory.semsovet.ui.family.MemberScreen
 import com.akenory.semsovet.ui.family.SETTINGS
 import com.akenory.semsovet.ui.shell.LocalWide
@@ -53,7 +58,7 @@ const val FAMILY_ROW_TAG = "more-family"
 
 /**
  * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
- * «family» — «Семья», «family/devices», «family/settings», «family/member/<id>», «family/login/<id>».
+ * «family» — «Семья», «family/devices», «family/dates», «family/settings», «family/member/<id>», «family/login/<id>».
  */
 object MoreRoutes {
     const val FAMILY = "family"
@@ -65,7 +70,7 @@ object MoreRoutes {
         else -> ""
     }
 
-    /** Экран внутри «Семьи»: «devices», «settings», «member/<id>» или "". */
+    /** Экран внутри «Семьи»: «devices», «dates», «settings», «member/<id>» или "". */
     fun sub(route: String): String = route.substringAfter("$FAMILY/", "")
 }
 
@@ -95,12 +100,22 @@ fun MoreTab(
     LaunchedEffect(sub == DEVICES) { if (sub == DEVICES) devices.load() }
     LaunchedEffect(inFamily) { if (inFamily) session.family.refresh() }
     val wide = LocalWide.current
+    // Профили — над веткой «широкий / узкий»: сложение Fold не перечитывает их заново.
+    val familyKey = account.personId to state?.family?.id
+    val profilesFlow = remember(familyKey) { session.family.profiles() }
+    val profiles by profilesFlow.collectAsState(emptyMap())
+    val ownDatesFlow = remember(familyKey) { session.family.ownDates() }
+    val ownDates by ownDatesFlow.collectAsState(emptyList())
+    val settingsFlow = remember(familyKey) { session.family.settings() }
+    val settings by settingsFlow.collectAsState(emptyMap())
+    val today = Dates.day(clock(), zone)
 
     @Composable
     fun Opened(onBack: (() -> Unit)?) {
         when {
             sub == DEVICES -> DevicesScreen(devices, onBack, clock = clock, zone = zone)
-            sub == SETTINGS -> FamilySettingsScreen(session, account, state, onBack)
+            sub == SETTINGS -> FamilySettingsScreen(session, account, state, settings, onBack)
+            sub == DATES -> DatesScreen(session, account, state, DatesData(profiles, ownDates, settings), today, onBack)
             sub.startsWith(MEMBER) -> MemberScreen(
                 session,
                 account,
@@ -109,6 +124,8 @@ fun MoreTab(
                 onBack,
                 onOpen = { onRoute("${MoreRoutes.FAMILY}/$it") },
                 zone = zone,
+                profile = profiles[sub.removePrefix(MEMBER)] ?: Profile(),
+                today = today,
             )
             sub.startsWith(LOGIN) -> ChildLoginScreen(childLogin, state, sub.removePrefix(LOGIN), onBack, clock)
         }

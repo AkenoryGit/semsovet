@@ -1,0 +1,65 @@
+package com.akenory.semsovet.core.family
+
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class ImportantDatesTest {
+    private val today = LocalDate(2026, 12, 6)
+
+    private fun own(title: String, date: LocalDate, yearly: Boolean = true, person: String? = null) =
+        ImportantDate(title, title, date, yearly, person, DateKind.OWN)
+
+    @Test
+    fun nextOccurrence() {
+        val anniversary = own("Годовщина", LocalDate(2015, 8, 22))
+        assertEquals(LocalDate(2027, 8, 22), ImportantDates.next(anniversary, today))
+        assertEquals(today, ImportantDates.next(own("Сегодня", LocalDate(2001, 12, 6)), today))
+        assertEquals(LocalDate(2026, 12, 19), ImportantDates.next(own("ДР", LocalDate(1990, 12, 19)), today))
+        // 29 февраля в обычный год — 28-го.
+        assertEquals(LocalDate(2027, 2, 28), ImportantDates.next(own("Високосный", LocalDate(2016, 2, 29)), today))
+        assertEquals(LocalDate(2028, 2, 29), ImportantDates.next(own("Високосный", LocalDate(2016, 2, 29)), LocalDate(2027, 3, 1)))
+        // Разовая: впереди — она сама, прошла — не показываем.
+        assertEquals(LocalDate(2027, 6, 20), ImportantDates.next(own("Выпускной", LocalDate(2027, 6, 20), yearly = false), today))
+        assertNull(ImportantDates.next(own("Прошло", LocalDate(2026, 6, 20), yearly = false), today))
+    }
+
+    @Test
+    fun familyListSortedByNext() {
+        val people = mapOf("anya" to "Аня", "tema" to "Тёма")
+        val profiles = mapOf("anya" to Profile(birthday = LocalDate(1990, 12, 19)), "tema" to Profile())
+        val settings = mapOf(Holiday.FEB_23.field to "false")
+        val dates = ImportantDates.all(people, profiles, settings, listOf(own("Годовщина", LocalDate(2015, 1, 10))), today)
+        val list = ImportantDates.upcoming(dates, today)
+        assertEquals(listOf("День рождения · Аня", "Новый год", "Годовщина", "8 марта"), list.map { it.date.title })
+        assertEquals("anya", list.first().date.personId)
+        assertEquals("сб 19.12 · через 13 дней", ImportantDates.whenText(list.first()))
+    }
+
+    @Test
+    fun onlyAdultsEdit() {
+        assertEquals(true, ImportantDates.canEdit(Person("p", Role.ADULT)))
+        assertEquals(false, ImportantDates.canEdit(Person("p", Role.ADULT, left = true)))
+        assertEquals(false, ImportantDates.canEdit(Person("t", Role.CHILD)))
+        assertEquals(false, ImportantDates.canEdit(Person("n", Role.RELATIVE)))
+    }
+
+    @Test
+    fun textsAndFields() {
+        assertEquals("сегодня", ImportantDates.inDays(0))
+        assertEquals("завтра", ImportantDates.inDays(1))
+        assertEquals("через 2 дня", ImportantDates.inDays(2))
+        assertEquals("через 21 день", ImportantDates.inDays(21))
+        assertEquals("Годовщина свадьбы", ImportantDates.title("  Годовщина   свадьбы "))
+        assertNull(ImportantDates.title(" "))
+        assertNull(ImportantDates.title("я".repeat(61)))
+        assertEquals(LocalDate(2015, 8, 22), ImportantDates.date("22.08.2015"))
+        assertNull(ImportantDates.date("22.08"))
+
+        val date = own("Выпускной", LocalDate(2027, 6, 20), yearly = false, person = "tema")
+        assertEquals(date, ImportantDates.parse(date.id, ImportantDates.fields(date)))
+        assertNull(ImportantDates.parse("x", ImportantDates.fields(date) + ("deleted" to "true")))
+        assertNull(ImportantDates.parse("x", mapOf(ImportantDates.TITLE to "Без даты")))
+    }
+}

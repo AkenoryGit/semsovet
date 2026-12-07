@@ -2,17 +2,29 @@ package com.akenory.semsovet.data.account
 
 import com.akenory.semsovet.core.family.FamilyLink
 import com.akenory.semsovet.core.family.FamilyRules
+import com.akenory.semsovet.core.family.Holiday
+import com.akenory.semsovet.core.family.ImportantDate
+import com.akenory.semsovet.core.family.ImportantDates
 import com.akenory.semsovet.core.family.Links
+import com.akenory.semsovet.core.family.Profile
+import com.akenory.semsovet.core.family.Profiles
 import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.sync.Scope
 import com.akenory.semsovet.core.wire.ChildLoginCode
 import com.akenory.semsovet.core.wire.FamilyState
 import com.akenory.semsovet.core.wire.InviteCreated
 import com.akenory.semsovet.core.wire.InvitePreview
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.net.SemsovetApi
+import com.akenory.semsovet.data.sync.Record
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 
 /** Приглашение до ответа: код из ссылки и куда зовут. */
 data class Invitation(val code: String, val preview: InvitePreview)
@@ -118,6 +130,40 @@ class FamilyRepo internal constructor(private val session: Session, private val 
         _state.value = state
         box.write(Session.FAMILY, WireJson.encodeToString(FamilyState.serializer(), state))
     }
+
+    /**
+     * Профили семьи на этом телефоне (шаг 1.10): id человека → профиль. Приходят обменом (область `family`),
+     * своих правок ждать не нужно — они в базе сразу. База стёрта (вышли, сменили семью) — пусто.
+     */
+    fun profiles(): Flow<Map<String, Profile>> = flow { emitAll(session.store().observe(Scope.Family, Profiles.ENTITY)) }
+        .map { records -> records.associate { it.key.id to Profiles.parse(it.fields) } }
+        .catch { emit(emptyMap()) }
+
+    /** Сохранить профиль [personId]: в базу и в очередь отправки уходят только изменённые поля. */
+    suspend fun saveProfile(personId: String, before: Profile, after: Profile) {
+        val changes = Profiles.changes(before, after)
+        if (changes.isNotEmpty()) session.store().edit(Scope.Family, Profiles.ENTITY, personId, changes)
+    }
+
+    /** Свои важные даты семьи (шаг 1.10а). */
+    fun ownDates(): Flow<List<ImportantDate>> =
+        family(ImportantDates.ENTITY).map { records -> records.mapNotNull { ImportantDates.parse(it.id, it.fields) } }
+
+    /** Настройки семьи — какие праздники попадают в даты. */
+    fun settings(): Flow<Map<String, String?>> =
+        family(ImportantDates.SETTINGS_ENTITY).map { records -> records.firstOrNull { it.id == ImportantDates.SETTINGS_ID }?.fields.orEmpty() }
+
+    /** Добавить или изменить свою дату: уходят все её поля (их немного). */
+    suspend fun saveDate(date: ImportantDate) = session.store().edit(Scope.Family, ImportantDates.ENTITY, date.id, ImportantDates.fields(date))
+
+    suspend fun deleteDate(id: String) = session.store().delete(Scope.Family, ImportantDates.ENTITY, id)
+
+    suspend fun setHoliday(holiday: Holiday, on: Boolean) =
+        session.store().edit(Scope.Family, ImportantDates.SETTINGS_ENTITY, ImportantDates.SETTINGS_ID, mapOf(holiday.field to on.toString()))
+
+    /** Записи вида [entity] области `family`; база стёрта — пусто. */
+    private fun family(entity: String): Flow<List<Record>> =
+        flow { emitAll(session.store().observe(Scope.Family, entity)) }.catch { emit(emptyList()) }
 
     /** Вышли или вошли заново: семьи прежнего входа больше нет. */
     internal fun clear() {

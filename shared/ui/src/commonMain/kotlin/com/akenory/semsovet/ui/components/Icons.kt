@@ -23,6 +23,13 @@ object Icons {
     val Copy = outline("Скопировать", rect(8f, 8f, 12f, 12f, 2f), "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2")
     val Share = outline("Поделиться", "M12 3v12", "M8 7l4-4 4 4", "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7")
     val Qr = outline("QR-код", rect(4f, 4f, 6f, 6f, 1f), rect(14f, 4f, 6f, 6f, 1f), rect(4f, 14f, 6f, 6f, 1f), "M14 14h2v2M20 14v6h-4M14 18v2")
+    val Heart = outline("Люблю", "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z")
+    val Ban = outline("Не дарить", circle(12f, 12f, 8f), "M6.5 6.5l11 11")
+    val Ruler = outline("Размеры", rect(3f, 8f, 18f, 8f, 1.5f), "M7 8v3M11 8v4M15 8v3")
+    val Pencil = outline("Изменить", "M4 20h4l10-10-4-4L4 16v4z", "M13 7l4 4")
+    val Calendar = outline("Даты", rect(4f, 5f, 16f, 15f, 2f), "M4 10h16", "M8 3v4M16 3v4")
+    val Gift = outline("Подарок", rect(5f, 11f, 14f, 9f, 1.5f), rect(3f, 7f, 18f, 4f, 1f), "M12 7v13", "M12 7c-1.5-3.5-5.5-3-4.5 0M12 7c1.5-3.5 5.5-3 4.5 0")
+    val Star = outline("Праздник", "M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6-5-2.7-5 2.7 1.2-5.6L4 9.6l5.6-.6z")
     val Link = outline("Ссылка", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
 
     /** Окружность как путь: два полукруга дугами. */

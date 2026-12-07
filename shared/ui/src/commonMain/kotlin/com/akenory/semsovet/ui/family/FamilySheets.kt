@@ -85,7 +85,7 @@ private fun rememberCall(): Pair<SheetCall, Run> {
 }
 
 @Composable
-private fun SheetTitle(text: String, sub: String? = null) {
+internal fun SheetTitle(text: String, sub: String? = null) {
     val colors = SemsovetTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(text, style = SemsovetTheme.type.titleLarge, color = colors.ink)
@@ -94,7 +94,7 @@ private fun SheetTitle(text: String, sub: String? = null) {
 }
 
 @Composable
-private fun SheetError(text: String?) {
+internal fun SheetError(text: String?) {
     if (text != null) Text(text, style = SemsovetTheme.type.bodySmall, color = SemsovetTheme.colors.kumachText)
 }
 

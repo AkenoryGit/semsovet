@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -111,8 +113,9 @@ private fun BoxScope.Sheet(onDismiss: () -> Unit, content: @Composable ColumnSco
                 .clip(Corners.pill)
                 .background(colors.outline),
         )
+        // Высокая шторка (размеры, профиль) на сложенном Fold с клавиатурой прокручивается.
         Column(
-            Modifier.fillMaxWidth().padding(start = Spacing.sheet, end = Spacing.sheet, top = Spacing.s, bottom = Spacing.l),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = Spacing.sheet, end = Spacing.sheet, top = Spacing.s, bottom = Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.l),
         ) {
             content()

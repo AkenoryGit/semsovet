@@ -27,8 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.family.FamilyRules
+import com.akenory.semsovet.core.family.ImportantDates
 import com.akenory.semsovet.core.family.FamilyTexts
 import com.akenory.semsovet.core.family.Person
+import com.akenory.semsovet.core.family.Profile
+import com.akenory.semsovet.core.family.Profiles
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.FamilyInfo
 import com.akenory.semsovet.core.wire.FamilyState
@@ -56,6 +59,7 @@ import com.akenory.semsovet.ui.components.TextInput
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 const val DEVICES_ROW_TAG = "more-devices"
@@ -230,6 +234,14 @@ fun FamilyScreen(
                         })
                     }
                     ListRow(
+                        "Важные даты",
+                        "Дни рождения, праздники и свои",
+                        leading = { RowIcon(Icons.Calendar) },
+                        modifier = Modifier.testTag(DATES_ROW_TAG),
+                        selected = selected == DATES,
+                        onClick = { onOpen(DATES) },
+                    )
+                    ListRow(
                         "Мои телефоны",
                         "Где вы вошли в Семсовет",
                         leading = { RowIcon(Icons.Phone) },
@@ -239,7 +251,7 @@ fun FamilyScreen(
                     )
                     ListRow(
                         "Настройки семьи",
-                        "Название, выход из семьи",
+                        "Название, праздники, выход",
                         leading = { RowIcon(Icons.Sliders) },
                         selected = selected == SETTINGS,
                         onClick = { onOpen(SETTINGS) },
@@ -276,6 +288,8 @@ fun MemberScreen(
     onBack: (() -> Unit)?,
     onOpen: (String) -> Unit,
     zone: TimeZone,
+    profile: Profile,
+    today: LocalDate,
 ) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
@@ -300,10 +314,16 @@ fun MemberScreen(
                 Avatar(member.name, index, size = 72.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(member.name, style = SemsovetTheme.type.headlineMedium, color = colors.ink)
-                    Text(FamilyTexts.memberSubtitle(member, account.personId, family.ownerId, zone), style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+                    val subtitle = FamilyTexts.memberSubtitle(member, account.personId, family.ownerId, zone)
+                    val age = profile.birthday?.let { " · " + Profiles.ageLine(it, today) }.orEmpty()
+                    Text(subtitle + age, style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
                 }
             }
             ErrorLine(calls.error)
+            // Профиль правит сам человек, а ребёнка и профиль без телефона — ещё и взрослые (как имя).
+            val canProfile = FamilyRules.rename(family.actor(account), member.person()) == null
+            val showSizes = { sheets.show { SizesSheet(session, member, profile, today) } }
+            ProfileCards(profile, member, canProfile, today, onSizes = showSizes)
             val canRename = FamilyRules.rename(actor, target) == null
             val canRole = !member.left && FamilyRules.changeRole(actor, target, member.role, family.ownerId) == null
             val canHandOver = FamilyRules.handOver(actor, target) == null
@@ -312,6 +332,14 @@ fun MemberScreen(
             // есть, сервер ответит, что входить нужно по ней.
             val canLogin = (!member.hasApp || member.role == com.akenory.semsovet.core.family.Role.CHILD) &&
                 FamilyRules.childLogin(actor, target, targetHasEmail = false) == null
+            if (canProfile) {
+                Group {
+                    ListRow("О себе", "Дата рождения, «люблю» и «не дарить»", leading = { RowIcon(Icons.Pencil) }, onClick = {
+                        sheets.show { AboutSheet(session, member, profile, today) }
+                    })
+                    ListRow("Размеры", if (profile.sizes.isEmpty()) "Одежда, обувь, рост" else "Изменить", leading = { RowIcon(Icons.Ruler) }, onClick = showSizes)
+                }
+            }
             if (canRename || canRole || canHandOver || canTransfer || canLogin) {
                 Group {
                     if (canRename) ListRow("Имя", member.name, leading = { RowIcon(Icons.User) }, onClick = { sheets.show { NameSheet(session, member) } })
@@ -361,9 +389,12 @@ fun MemberScreen(
     }
 }
 
-/** «Настройки семьи»: название (взрослый), «Выйти из семьи» (не владелец), «Удалить семью» (владелец). */
+/**
+ * «Настройки семьи»: название (взрослый), праздники в важных датах (взрослый, шаг 1.10а), «Выйти из семьи»
+ * (не владелец), «Удалить семью» (владелец). [settings] — запись настроек семьи с телефона.
+ */
 @Composable
-fun FamilySettingsScreen(session: Session, account: Account, state: FamilyState?, onBack: (() -> Unit)?) {
+fun FamilySettingsScreen(session: Session, account: Account, state: FamilyState?, settings: Map<String, String?>, onBack: (() -> Unit)?) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
@@ -387,6 +418,7 @@ fun FamilySettingsScreen(session: Session, account: Account, state: FamilyState?
             } else {
                 Text(family.name, style = SemsovetTheme.type.titleMedium, color = colors.ink)
             }
+            if (ImportantDates.canEdit(actor)) HolidaySwitches(session, settings)
             Spacer(Modifier.height(Spacing.s))
             if (FamilyRules.leave(actor, family.ownerId) == null) {
                 TextAction("Выйти из семьи", onClick = {

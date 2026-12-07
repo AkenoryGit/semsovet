@@ -18,6 +18,18 @@ class DatesTest {
     }
 
     @Test
+    fun typedDates() {
+        assertEquals(LocalDate(2019, 3, 14), Dates.parse(" 14.03.2019 "))
+        assertEquals(LocalDate(2019, 3, 14), Dates.parse("14/3/2019"))
+        assertEquals(LocalDate(2027, 6, 20), Dates.parse("20 06 2027"))
+        assertEquals(null, Dates.parse("31.02.2019"))
+        assertEquals(null, Dates.parse("14.03.19"))
+        assertEquals(null, Dates.parse("14.03"))
+        assertEquals(null, Dates.parse("завтра"))
+        assertEquals("08.03", Dates.dayMonth(LocalDate(2027, 3, 8)))
+    }
+
+    @Test
     fun pastDays() {
         assertEquals("сегодня", Dates.past(today, today))
         assertEquals("вчера", Dates.past(LocalDate(2026, 12, 21), today))
