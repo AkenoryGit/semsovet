@@ -39,6 +39,7 @@ object Icons {
     val Camera = outline("Снять", rect(3f, 7f, 18f, 13f, 2f), "M8 7l1.5-3h5L16 7", circle(12f, 13.5f, 3.5f))
     val Image = outline("Из галереи", rect(3f, 4f, 18f, 16f, 2f), circle(9f, 9.5f, 1.5f), "M21 16l-5-5-8 8")
     val Close = outline("Закрыть", "M6 6l12 12M18 6L6 18")
+    val Bell = outline("Напоминания", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0")
     val Link = outline("Ссылка", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
 
     /** Окружность как путь: два полукруга дугами. */

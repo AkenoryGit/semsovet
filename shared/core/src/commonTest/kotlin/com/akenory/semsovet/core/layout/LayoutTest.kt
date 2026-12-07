@@ -51,4 +51,11 @@ class LayoutTest {
         assertEquals(Tab.HOME, Tab.fromSaved("DOCS"))
         assertEquals(Tab.HOME, Tab.fromSaved(null))
     }
+
+    @Test
+    fun relativeSeesOnlyGifts() {
+        assertEquals(listOf(Tab.GIFTS, Tab.MORE), Layout.tabs(com.akenory.semsovet.core.family.Role.RELATIVE))
+        assertEquals(Tab.entries, Layout.tabs(com.akenory.semsovet.core.family.Role.CHILD))
+        assertEquals(Tab.entries, Layout.tabs(null))
+    }
 }

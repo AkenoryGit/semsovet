@@ -8,6 +8,7 @@ import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.data.sync.Syncer
 import com.akenory.semsovet.ui.SemsovetApp
 import com.akenory.semsovet.ui.components.IncomingLinks
+import com.akenory.semsovet.ui.components.Alarm
 import com.akenory.semsovet.ui.components.PhoneActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,8 @@ private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
     }
 
     override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) = photos.from(bytes, onReady)
+
+    override fun remind(alarms: List<Alarm>) = IosReminders.schedule(alarms)
 
     override fun share(text: String) {
         val owner = controller ?: return

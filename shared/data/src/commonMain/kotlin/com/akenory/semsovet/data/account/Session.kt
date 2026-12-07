@@ -64,6 +64,16 @@ class Session(
     /** Семья вошедшего (шаг 1.8а): состав, приглашения, выход и удаление. */
     val family: FamilyRepo = FamilyRepo(this, box)
 
+    private val _reminders = MutableStateFlow(box.read(REMINDERS) != OFF)
+
+    /** Напоминания о поводах на этом телефоне (шаг 2.9): включены, пока их не выключили в «Ещё». */
+    val reminders: StateFlow<Boolean> = _reminders.asStateFlow()
+
+    fun setReminders(on: Boolean) {
+        box.write(REMINDERS, if (on) null else OFF)
+        _reminders.value = on
+    }
+
     /** Подарки (этап 2): желания, позже — тайное. */
     val gifts: GiftsRepo = GiftsRepo(this)
 
@@ -220,6 +230,8 @@ class Session(
     companion object {
         /** Ключи в [SecretBox]. */
         const val TOKEN = "token"
+        private const val REMINDERS = "reminders"
+        private const val OFF = "off"
         const val ACCOUNT = "account"
         const val FAMILY = "family"
 

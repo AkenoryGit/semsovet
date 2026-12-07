@@ -3,6 +3,9 @@
 
     <!-- Сервер семьи (шаг 1.7а): вход по почте, позже — обмен. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Напоминания о праздниках (шаг 2.9): показать уведомление и поставить заново после перезагрузки. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- В облачную копию Google не попадает ничего: семейные данные и сейф живут на сервере семьи
          и на телефонах (docs/architecture.md). allowBackup — для Android 10–11, dataExtractionRules — для 12+. -->
@@ -50,6 +53,16 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- Напоминания о праздниках (шаг 2.9): будильник, перезагрузка, обновление приложения. -->
+        <receiver
+            android:name=".android.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Снимок для желания (шаг 2.2а): приложение камеры пишет его во временный файл через этот адрес. -->
         <provider

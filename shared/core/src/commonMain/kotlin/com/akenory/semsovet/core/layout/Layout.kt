@@ -1,5 +1,7 @@
 package com.akenory.semsovet.core.layout
 
+import com.akenory.semsovet.core.family.Role
+
 /**
  * Раскладка экрана по ширине окна (ТЗ 06-home, п. 6.3).
  *
@@ -7,6 +9,9 @@ package com.akenory.semsovet.core.layout
  * С [WIDE_FROM_DP] экран широкий: вкладки столбиком слева, две панели — список и карточка.
  */
 object Layout {
+    /** Вкладки по роли (01-family п. 1.3, шаг 2.9): родственнику — только «Подарки» и «Ещё». Первая — «домашняя». */
+    fun tabs(role: Role?): List<Tab> = if (role == Role.RELATIVE) listOf(Tab.GIFTS, Tab.MORE) else Tab.entries
+
     const val WIDE_FROM_DP: Int = 600
 
     /** Столбик вкладок слева на широком экране — как в макетах шагов 0.4–0.5. */

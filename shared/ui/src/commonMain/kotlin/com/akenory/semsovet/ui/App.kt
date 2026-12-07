@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.akenory.semsovet.core.layout.Layout
 import com.akenory.semsovet.core.layout.Tab
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.Platform
@@ -41,6 +42,7 @@ import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.family.LinkOpener
 import com.akenory.semsovet.ui.gifts.ShareOpener
+import com.akenory.semsovet.ui.gifts.GiftReminderPlanner
 import com.akenory.semsovet.ui.components.IncomingShares
 import com.akenory.semsovet.ui.components.LocalShares
 import com.akenory.semsovet.ui.family.NewFamilyScreen
@@ -136,17 +138,22 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
         Box(Modifier.fillMaxSize().background(SemsovetTheme.colors.paper))
         return
     }
-    val tab = Tab.fromSaved(saved)
+    // Родственнику — только «Подарки» и «Ещё» (шаг 2.9); «домашняя» вкладка — первая из его вкладок.
+    val tabs = Layout.tabs(current?.family?.members?.firstOrNull { it.id == account.personId }?.role)
+    val home = tabs.first()
+    val tab = Tab.fromSaved(saved).takeIf { it in tabs } ?: home
     val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
     val inGifts = tab == Tab.GIFTS && giftsRoute.isNotEmpty()
-    backHandler(inMore || inGifts || tab != Tab.HOME) {
+    // Напоминания о поводах за 14 дней (шаг 2.9) — телефон ставит сам, при каждом открытии.
+    GiftReminderPlanner(session, account, clock, zone)
+    backHandler(inMore || inGifts || tab != home) {
         when {
             inMore -> moreRoute = MoreRoutes.up(moreRoute)
             inGifts -> giftsRoute = GiftRoutes.up(giftsRoute)
-            else -> saved = Tab.HOME.name
+            else -> saved = home.name
         }
     }
-    AppShell(selected = tab, onSelect = { saved = it.name }) { shown ->
+    AppShell(selected = tab, onSelect = { saved = it.name }, tabs = tabs) { shown ->
         when (shown) {
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
             Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)

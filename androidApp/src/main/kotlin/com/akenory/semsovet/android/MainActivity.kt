@@ -1,6 +1,10 @@
 package com.akenory.semsovet.android
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.pm.PackageManager
+import com.akenory.semsovet.ui.components.Alarm
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -117,6 +121,20 @@ class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
         shot?.takeIf { ok }?.let { compress(listOf(it)) }
     }
 
+    // Уведомления на Android 13+ — с разрешения; спрашиваем один раз, когда есть что напомнить (шаг 2.9).
+    private val notifications = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun remind(alarms: List<Alarm>) {
+        AndroidReminders.schedule(activity, alarms)
+        val prefs = activity.getSharedPreferences("permissions", Context.MODE_PRIVATE)
+        if (alarms.isNotEmpty() && Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean(ASKED, false) &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean(ASKED, true).apply()
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     override fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) {
         picked = onPicked
         failed = onFail
@@ -193,5 +211,9 @@ class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
             .addOnFailureListener {
                 onFail("На телефоне нужны сервисы Google Play. Попросите прислать ссылку и вставьте её вместо QR-кода.")
             }
+    }
+
+    private companion object {
+        const val ASKED = "notifications_asked"
     }
 }

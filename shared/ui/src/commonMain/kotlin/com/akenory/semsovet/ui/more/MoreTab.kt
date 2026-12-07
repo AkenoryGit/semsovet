@@ -1,5 +1,7 @@
 package com.akenory.semsovet.ui.more
 
+import com.akenory.semsovet.ui.family.SwitchMark
+import com.akenory.semsovet.core.gifts.GiftReminders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,7 @@ import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.datetime.TimeZone
 
 const val FAMILY_ROW_TAG = "more-family"
+const val REMINDERS_ROW_TAG = "more-reminders"
 
 /**
  * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
@@ -196,6 +199,16 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
                     modifier = Modifier.testTag(FAMILY_ROW_TAG),
                     selected = selected,
                     onClick = onFamily,
+                )
+                // Напоминания о поводах (шаг 2.9) — на этом телефоне.
+                val reminders by session.reminders.collectAsState()
+                ListRow(
+                    "Напоминать о праздниках",
+                    "За ${GiftReminders.DAYS_BEFORE} дней до дня рождения и праздника — пора решить подарок",
+                    leading = { RowIcon(Icons.Bell) },
+                    modifier = Modifier.testTag(REMINDERS_ROW_TAG),
+                    onClick = { session.setReminders(!reminders) },
+                    trailing = { SwitchMark(reminders) },
                 )
             }
             if (account.deleteAt == null) {

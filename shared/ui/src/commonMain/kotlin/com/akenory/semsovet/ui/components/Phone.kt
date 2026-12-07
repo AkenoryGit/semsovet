@@ -27,7 +27,13 @@ interface PhoneActions {
 
     /** Картинка магазина (шаг 2.8) → фото, сжатое как с камеры; не картинка — null. Ответ — в главном потоке. */
     fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit)
+
+    /** Напоминания о поводах (шаг 2.9): заменить все поставленные раньше этими; пустой список — снять все. */
+    fun remind(alarms: List<Alarm>)
 }
+
+/** Напоминание для платформы: [at] — миллисекунды UTC, [id] — тот же при пересчёте. */
+data class Alarm(val id: String, val at: Long, val title: String, val text: String)
 
 /** «Поделиться → Семсовет» (шаг 2.8): текст со ссылкой из магазина или фото (скриншот). */
 data class SharedItem(val text: String? = null, val photos: List<Photo> = emptyList())
@@ -111,6 +117,14 @@ class NoPhoneActions : PhoneActions {
 
     override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) {
         onReady(Photo(bytes, bytes))
+    }
+
+    /** Последние поставленные напоминания. */
+    var alarms: List<Alarm> = emptyList()
+        private set
+
+    override fun remind(alarms: List<Alarm>) {
+        this.alarms = alarms
     }
 }
 
