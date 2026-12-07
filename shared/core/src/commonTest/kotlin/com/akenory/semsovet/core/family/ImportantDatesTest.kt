@@ -54,6 +54,26 @@ class ImportantDatesTest {
     }
 
     @Test
+    fun afterOccasion() {
+        val people = mapOf("anya" to "Аня", "nina" to "Нина")
+        val profiles = mapOf("anya" to Profile(birthday = LocalDate(1990, 11, 30)))
+        val dates = ImportantDates.all(people, profiles, emptyMap(), emptyList(), today)
+        // 06.12.2026: ДР Ани было 30.11 — 6 дней назад, спрашиваем «Вам подарили?».
+        val last = ImportantDates.lastOccasion("anya", dates, today)!!
+        assertEquals(LocalDate(2026, 11, 30), last.next)
+        assertEquals(6, last.inDays)
+        assertEquals("на день рождения", ImportantDates.onText(ImportantDates.justPassed("anya", dates, today)!!.date))
+        // У Нины последний повод — Новый год год назад: спрашивать поздно.
+        assertEquals(LocalDate(2025, 12, 31), ImportantDates.lastOccasion("nina", dates, today)!!.next)
+        assertNull(ImportantDates.justPassed("nina", dates, today))
+        assertEquals("на Новый год", ImportantDates.onText(ImportantDates.lastOccasion("nina", dates, today)!!.date))
+        // Через 14 дней после ДР ещё спрашиваем, через 15 — нет.
+        assertEquals(14, ImportantDates.justPassed("anya", dates, LocalDate(2026, 12, 14))!!.inDays)
+        assertNull(ImportantDates.justPassed("anya", dates, LocalDate(2026, 12, 15)))
+        assertEquals(LocalDate(2026, 6, 20), ImportantDates.previous(own("Выпускной", LocalDate(2026, 6, 20), yearly = false), today))
+    }
+
+    @Test
     fun onlyAdultsEdit() {
         assertEquals(true, ImportantDates.canEdit(Person("p", Role.ADULT)))
         assertEquals(false, ImportantDates.canEdit(Person("p", Role.ADULT, left = true)))

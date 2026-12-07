@@ -10,8 +10,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import com.akenory.semsovet.core.family.Profile
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.format.Money
+import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.Price
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.WishSort
@@ -25,6 +27,7 @@ import com.akenory.semsovet.ui.showApp
 import com.akenory.semsovet.ui.waitForText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -53,7 +56,7 @@ class FamilyListsUiTest {
 
         // Список Ани: она взрослая с телефоном — только смотреть.
         onNodeWithTag(personTag(anya.id)).performClick()
-        waitForText("Аня не видит голоса, брони и комментарии")
+        waitForText("Аня не видит голоса, брони, бюджет и комментарии")
         onNodeWithText("Желание").assertDoesNotExist()
         onNodeWithText("≈ 3${s}000${s}₽ · Дом").assertExists()
         onNodeWithTag(wishTag("w1")).performClick()
@@ -79,7 +82,7 @@ class FamilyListsUiTest {
 
         // «Назад»: карточка → список Ани (в строке — голос и бронь) → люди (голос есть — отметки нет).
         phone.back.press()
-        waitForText("Аня не видит голоса, брони и комментарии")
+        waitForText("Аня не видит голоса, брони, бюджет и комментарии")
         onNodeWithText("1 голос, ваш тоже · Вы берёте на себя").assertExists()
         phone.back.press()
         waitForText("Новый год · чт 31.12 · через 9 дней · 2 желания")
@@ -118,7 +121,7 @@ class FamilyListsUiTest {
         onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(personTag(anya.id))).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(personTag(anya.id)).performClick()
-        waitForText("Аня не видит голоса, брони и комментарии")
+        waitForText("Аня не видит голоса, брони, бюджет и комментарии")
 
         fun top(id: String) = onNodeWithTag(wishTag(id)).fetchSemanticsNode().boundsInRoot.top
         assertTrue(top("p") < top("m"), "по порядку Ани плед выше кружки")
@@ -135,5 +138,69 @@ class FamilyListsUiTest {
         onNodeWithText("Дом").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(wishTag("h"))).fetchSemanticsNodes().isEmpty() && onAllNodes(hasTestTag(wishTag("b"))).fetchSemanticsNodes().isEmpty() }
         onNodeWithTag(wishTag("m")).assertExists()
+    }
+
+    /**
+     * Поводы (шаг 2.6): у Паши ДР был 15.12 — «Вам подарили?», полученное — в «Исполнено» и обратно. У Ани ДР
+     * был 01.12 (больше 14 дней): купленное до него и полученное ею — в «Исполнено»; бюджет Нового года — тайный.
+     */
+    @Test
+    fun occasions() = runComposeUiTest {
+        val phone = TestPhone()
+        val me = phone.home!!.ownerId
+        val anya = phone.server.addMember(phone.home, "Аня", email = "anya@example.com")
+        runBlocking {
+            phone.session.family.saveProfile(me, Profile(), Profile(birthday = LocalDate(1990, 12, 15)))
+            phone.session.family.saveProfile(anya.id, Profile(), Profile(birthday = LocalDate(1992, 12, 1)))
+            phone.session.gifts.save(me, null, Wish("m1", "Плед", "a"))
+            phone.session.gifts.save(me, null, Wish("m2", "Книга", "b"))
+            listOf(Wish("a1", "Шарф", "a"), Wish("a2", "Чай", "b", done = LocalDate(2026, 12, 2)), Wish("a3", "Лампа", "c"))
+                .forEach { phone.session.gifts.save(anya.id, null, it) }
+            phone.session.gifts.apply(anya.id, listOf(GiftSecrets.bought("a1", me, true, now = phone.server.now - 27L * 86_400_000)))
+        }
+        fun mine(id: String) = runBlocking { phone.session.gifts.wishes(me).first() }.first { it.id == id }
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(MY_LIST_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(MY_LIST_TAG).performClick()
+
+        // «Да» → отмечаем плед → он в «Исполнено» с сегодняшним днём; «Вернуть в список» — обратно.
+        waitForText("Вам подарили что-то из списка на день рождения?")
+        onNodeWithText("Да").performClick()
+        waitForText("Что получено?")
+        onNodeWithTag(receivedTag("m1")).performClick()
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { mine("m1").done == LocalDate(2026, 12, 22) }
+        waitForText("Исполнено: 1")
+        onNodeWithText("Исполнено: 1").performScrollTo().performClick()
+        waitForText("Получено 22.12")
+        onNodeWithTag(wishTag("m1")).performScrollTo().performClick()
+        waitForText("Вернуть в список")
+        onNodeWithText("Вернуть в список").performClick()
+        waitUntil(timeoutMillis = 5_000) { mine("m1").done == null }
+        // «Нет» — карточка уходит до следующего повода.
+        onNodeWithText("Нет").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(RECEIVED_CARD_TAG)).fetchSemanticsNodes().isEmpty() }
+
+        // Список Ани: шарф подарен до её ДР, чай она получила — оба в «Исполнено»; в списке — лампа.
+        phone.back.press()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(personTag(anya.id))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(personTag(anya.id)).performClick()
+        waitForText("Исполнено: 2")
+        onNodeWithTag(wishTag("a3")).assertExists()
+        onNodeWithTag(wishTag("a1")).assertDoesNotExist()
+        onNodeWithText("Исполнено: 2").performScrollTo().performClick()
+        waitForText("Подарено")
+        onNodeWithText("Получено 02.12").assertExists()
+
+        // Бюджет ближайшего повода — Нового года.
+        onNodeWithTag(BUDGET_TAG).performScrollTo().performClick()
+        waitForText("Бюджет на Новый год")
+        onNodeWithTag(BUDGET_FIELD_TAG).performTextInput("15000")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText("Бюджет до 15${s}000${s}₽")
+        val secrets = runBlocking { phone.session.gifts.secrets(anya.id).first() }
+        assertEquals(mapOf("holiday-${com.akenory.semsovet.core.family.Holiday.NEW_YEAR.field}" to 15_000L), GiftSecrets.budgets(secrets))
     }
 }

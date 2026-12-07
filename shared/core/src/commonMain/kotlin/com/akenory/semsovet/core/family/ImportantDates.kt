@@ -136,6 +136,29 @@ object ImportantDates {
         return "$name · ${whenText(upcoming)}"
     }
 
+    /** Сколько дней после повода спрашивать «Вам подарили?» и держать «Подарено» в списке (02-gifts п. 2.4). */
+    const val RECEIVED_DAYS = 14
+
+    /** Последний раз, не позже [today]: ежегодная — в этом году или в прошлом, разовая — она сама, если прошла. */
+    fun previous(date: ImportantDate, today: LocalDate): LocalDate? {
+        if (!date.yearly) return date.date.takeIf { it <= today }
+        val thisYear = on(today.year, date.date)
+        return if (thisYear <= today) thisYear else on(today.year - 1, date.date)
+    }
+
+    /** Последний прошедший повод [personId] (те же, что в [occasion]): дата и сколько дней назад. */
+    fun lastOccasion(personId: String, dates: List<ImportantDate>, today: LocalDate): Upcoming? =
+        dates.filter { it.personId == personId || it.id == NEW_YEAR_ID }
+            .mapNotNull { d -> previous(d, today)?.let { Upcoming(d, it, it.daysUntil(today)) } }
+            .maxByOrNull { it.next }
+
+    /** Повод прошёл не больше [RECEIVED_DAYS] дней назад — спросить у человека «Вам подарили?». */
+    fun justPassed(personId: String, dates: List<ImportantDate>, today: LocalDate): Upcoming? =
+        lastOccasion(personId, dates, today)?.takeIf { it.inDays in 0..RECEIVED_DAYS }
+
+    /** «на день рождения», «на Новый год», «на Выпускной». */
+    fun onText(date: ImportantDate): String = if (date.kind == DateKind.BIRTHDAY) "на день рождения" else "на ${date.title}"
+
     private val NEW_YEAR_ID = "holiday-${Holiday.NEW_YEAR.field}"
 
     private fun on(year: Int, date: LocalDate): LocalDate {

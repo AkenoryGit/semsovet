@@ -131,7 +131,10 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
     fun Opened(onBack: (() -> Unit)?) {
         val member = people.firstOrNull { it.id == personId }
         when {
-            myOpen -> MyListScreen(session, account.personId, mine, onBack = onBack, scroll = myScroll, child = child)
+            myOpen -> MyListScreen(
+                session, account.personId, mine, onBack = onBack, scroll = myScroll, child = child,
+                received = ImportantDates.justPassed(account.personId, dates, today), today = today,
+            )
             member != null -> {
                 val wishes = others[member.id].orEmpty()
                 val canEdit = access.canWrite(account.personId, Scope.wish(member.id))
@@ -142,9 +145,16 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
                         scroll = wishScroll,
                     )
                 } else {
+                    val records = secrets[member.id].orEmpty()
                     PersonListScreen(
-                        session, member, wishes, occasion(member.id), canEdit,
-                        GiftSecrets.parse(secrets[member.id].orEmpty()), giftPeople,
+                        session, member, wishes,
+                        occasion = ImportantDates.occasion(member.id, dates, today),
+                        last = ImportantDates.lastOccasion(member.id, dates, today),
+                        budgets = GiftSecrets.budgets(records),
+                        canEdit = canEdit,
+                        secrets = GiftSecrets.parse(records),
+                        people = giftPeople,
+                        zone = zone,
                         filter = filter,
                         onFilter = { filter = it },
                         onBack = onBack,
@@ -216,7 +226,7 @@ private fun GiftsOverview(
                 Group {
                     ListRow(
                         "Мой список",
-                        if (mine.isEmpty()) "Пока пусто — добавьте, что хочется" else "${Wishes.count(mine.size)} · голоса и брони вам не видны",
+                        Wishes.active(mine).size.let { n -> if (n == 0) "Пока пусто — добавьте, что хочется" else "${Wishes.count(n)} · голоса и брони вам не видны" },
                         leading = { RowIcon(Icons.Gift) },
                         modifier = Modifier.testTag(MY_LIST_TAG),
                         selected = selected == GiftRoutes.MY,
@@ -226,7 +236,7 @@ private fun GiftsOverview(
                 if (people.isNotEmpty()) {
                     Group {
                         people.forEach { member ->
-                            val count = others[member.id].orEmpty().size
+                            val count = Wishes.active(others[member.id].orEmpty()).size
                             val soon = occasion(member.id)
                             // «Вы ещё не голосовали» — если повод есть, желания есть, а вашего голоса нет (02-gifts п. 2.1).
                             val notVoted = soon != null && count > 0 &&

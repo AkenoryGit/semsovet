@@ -2,6 +2,7 @@ package com.akenory.semsovet.core.gifts
 
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.format.Plural
+import kotlinx.datetime.LocalDate
 
 /** Запись тайной области `gift:<человек>` как её хранит телефон: вид, номер, поля. */
 data class SecretRecord(val entity: String, val id: String, val fields: Map<String, String?>)
@@ -26,6 +27,8 @@ data class WishSecret(
     val shares: List<Share> = emptyList(),
     val bought: Boolean = false,
     val boughtBy: String? = null,
+    /** Когда отметили «куплено», мс. */
+    val boughtAt: Long? = null,
     val comments: List<GiftComment> = emptyList(),
 )
 
@@ -41,7 +44,10 @@ object GiftSecrets {
     const val SHARE_ENTITY = "pool_share"
     const val COMMENT_ENTITY = "gift_comment"
     const val PURCHASE_ENTITY = "purchase"
-    val ENTITIES = listOf(VOTE_ENTITY, BOOKING_ENTITY, SHARE_ENTITY, COMMENT_ENTITY, PURCHASE_ENTITY)
+
+    /** Бюджет повода (шаг 2.6): номер записи — номер повода (`ImportantDate.id`), в области получателя. */
+    const val BUDGET_ENTITY = "occasion_budget"
+    val ENTITIES = listOf(VOTE_ENTITY, BOOKING_ENTITY, SHARE_ENTITY, COMMENT_ENTITY, PURCHASE_ENTITY, BUDGET_ENTITY)
 
     const val COMMENT_MAX = 200
     const val COMMENT_WRONG = "Комментарий — до 200 знаков"
@@ -78,7 +84,7 @@ object GiftSecrets {
             update(r.fields[F_WISH]) { s -> if (s.shares.any { it.by == by }) s else s.copy(shares = s.shares + Share(by, amount)) }
         }
         records.filter { it.entity == PURCHASE_ENTITY && it.fields[F_ON] == YES }.forEach { r ->
-            update(r.id) { it.copy(bought = true, boughtBy = r.fields[F_BY]) }
+            update(r.id) { it.copy(bought = true, boughtBy = r.fields[F_BY], boughtAt = r.fields[F_AT]?.toLongOrNull()) }
         }
         records.filter { it.entity == COMMENT_ENTITY }.forEach { r ->
             val by = r.fields[F_BY] ?: return@forEach
@@ -112,9 +118,26 @@ object GiftSecrets {
     fun leave(records: List<SecretRecord>, wishId: String, me: String): List<SecretEdit> =
         mine(records, SHARE_ENTITY, wishId, me).map { SecretEdit(SHARE_ENTITY, it.id, mapOf(F_ON to NO)) }
 
-    /** «Куплено» — или снять отметку. */
-    fun bought(wishId: String, me: String, on: Boolean): SecretEdit =
-        SecretEdit(PURCHASE_ENTITY, wishId, mapOf(F_BY to me, F_ON to if (on) YES else NO))
+    /** «Куплено» в [now] — или снять отметку. */
+    fun bought(wishId: String, me: String, on: Boolean, now: Long = 0): SecretEdit =
+        SecretEdit(PURCHASE_ENTITY, wishId, mapOf(F_BY to me, F_ON to if (on) YES else NO, F_AT to now.toString()))
+
+    /** Бюджеты поводов: номер повода → рубли. */
+    fun budgets(records: List<SecretRecord>): Map<String, Long> =
+        records.filter { it.entity == BUDGET_ENTITY }.mapNotNull { r -> r.fields[F_AMOUNT]?.toLongOrNull()?.takeIf { it > 0 }?.let { r.id to it } }.toMap()
+
+    /** Бюджет повода; null — снять. */
+    fun budget(occasionId: String, amount: Long?): SecretEdit = SecretEdit(BUDGET_ENTITY, occasionId, mapOf(F_AMOUNT to amount?.toString()))
+
+    /** «бюджет до 15 000 ₽». */
+    fun budgetText(amount: Long): String = "бюджет до ${Money.rub(amount)}"
+
+    /**
+     * Куплено до повода, который уже прошёл, — «Подарено» (02-gifts п. 2.4). [boughtDay] — день отметки,
+     * [occasion] — день последнего прошедшего повода получателя.
+     */
+    fun gifted(secret: WishSecret?, boughtDay: LocalDate?, occasion: LocalDate?): Boolean =
+        secret?.bought == true && boughtDay != null && occasion != null && boughtDay <= occasion
 
     /** Комментарий; пустой или длиннее [COMMENT_MAX] — null. */
     fun comment(wishId: String, me: String, text: String, now: Long, id: String): SecretEdit? {
@@ -143,8 +166,9 @@ object GiftSecrets {
      * Строка в карточке чужого списка: «Куплено», «Берёт Паша», «Скидываются: …»; голоса — числом отдельно.
      * [me] — кто смотрит, [name] — имя по номеру человека.
      */
-    fun status(secret: WishSecret?, price: Price?, me: String?, name: (String) -> String): String? = when {
+    fun status(secret: WishSecret?, price: Price?, me: String?, gifted: Boolean = false, name: (String) -> String): String? = when {
         secret == null -> null
+        gifted -> "Подарено"
         secret.bought -> "Куплено"
         secret.takerId != null && secret.takerId == me -> "Вы берёте на себя"
         secret.takerId != null -> "Берёт ${name(secret.takerId)}"

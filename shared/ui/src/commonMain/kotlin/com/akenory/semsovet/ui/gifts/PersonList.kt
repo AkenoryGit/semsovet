@@ -59,7 +59,17 @@ import com.akenory.semsovet.ui.theme.Corners
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.datetime.TimeZone
+import kotlinx.coroutines.launch
+import com.akenory.semsovet.ui.components.TextInput
+import com.akenory.semsovet.core.format.Dates
+import com.akenory.semsovet.core.family.Upcoming
+import com.akenory.semsovet.core.family.ImportantDates
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.ColumnScope
 
+const val BUDGET_TAG = "budget"
+const val BUDGET_FIELD_TAG = "budget_field"
 const val WISH_CARD_TAG = "wish_card"
 
 fun linkTag(index: Int) = "wish-link-$index"
@@ -75,10 +85,13 @@ fun PersonListScreen(
     session: Session,
     member: MemberInfo,
     wishes: List<Wish>,
-    occasion: String?,
+    occasion: Upcoming?,
+    last: Upcoming?,
+    budgets: Map<String, Long>,
     canEdit: Boolean,
     secrets: Map<String, WishSecret>,
     people: GiftPeople,
+    zone: TimeZone,
     filter: WishFilter,
     onFilter: (WishFilter) -> Unit,
     onBack: (() -> Unit)?,
@@ -88,7 +101,17 @@ fun PersonListScreen(
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val categories = LocalWishCategories.current
-    val shown = WishFilters.apply(wishes, secrets, filter)
+    // «Подарено» — куплено до прошедшего повода; через 14 дней после него — в «Исполнено», как и полученное (шаг 2.6).
+    val gifted = wishes.filter { w ->
+        val secret = secrets[w.id]
+        GiftSecrets.gifted(secret, secret?.boughtAt?.takeIf { it > 0 }?.let { Dates.day(it, zone) }, last?.next)
+    }.map { it.id }.toSet()
+    val archived = wishes.filter { it.done != null || (it.id in gifted && (last?.inDays ?: 0) > ImportantDates.RECEIVED_DAYS) }
+    val archivedIds = archived.map { it.id }.toSet()
+    val listed = Wishes.active(wishes).filter { it.id !in archivedIds }
+    val shown = WishFilters.apply(Wishes.active(wishes), secrets, filter).filter { it.wish.id !in archivedIds }
+    var showDone by rememberSaveable(member.id) { mutableStateOf(false) }
+    val budget = occasion?.let { budgets[it.date.id] }
     val child = member.role == FamilyRole.CHILD
     Column(Modifier.fillMaxSize()) {
         BackTopBar(member.name, onBack)
@@ -98,10 +121,20 @@ fun PersonListScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (occasion != null) Text(occasion, style = SemsovetTheme.type.titleMedium, color = colors.ink)
-                    Text("${member.name} не видит голоса, брони и комментарии", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+                    if (occasion != null) {
+                        Text(ImportantDates.occasionText(occasion), style = SemsovetTheme.type.titleMedium, color = colors.ink)
+                        budget?.let { Text(GiftSecrets.budgetText(it).replaceFirstChar(Char::uppercase), style = SemsovetTheme.type.bodyMedium, color = colors.kumachText) }
+                    }
+                    Text("${member.name} не видит голоса, брони, бюджет и комментарии", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
                 }
-                if (wishes.isEmpty()) {
+                if (occasion != null) {
+                    TextAction(
+                        if (budget == null) "Задать бюджет" else "Изменить бюджет",
+                        onClick = { sheets.show { BudgetSheet(session, member, occasion, budget) } },
+                        modifier = Modifier.offset(x = (-12).dp).testTag(BUDGET_TAG),
+                    )
+                }
+                if (listed.isEmpty()) {
                     Text(
                         if (canEdit) "Список пока пустой — можно добавить желание." else "Список пока пустой.",
                         modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -110,8 +143,8 @@ fun PersonListScreen(
                     )
                 }
                 // Фильтры — когда есть из чего выбирать (от трёх желаний).
-                if (wishes.size >= 3) Filters(wishes, categories, filter, onFilter)
-                if (wishes.isNotEmpty() && shown.isEmpty()) {
+                if (listed.size >= 3) Filters(listed, categories, filter, onFilter)
+                if (listed.isNotEmpty() && shown.isEmpty()) {
                     Text(
                         "Под эти условия ничего нет.",
                         modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -148,12 +181,39 @@ fun PersonListScreen(
                             val votes = secret?.voters?.size ?: 0
                             listOfNotNull(
                                 GiftSecrets.votesText(votes).takeIf { votes > 0 }?.let { if (people.me in secret!!.voters) "$it, ваш тоже" else it },
-                                GiftSecrets.status(secret, wish.price, people.me, people::name),
+                                GiftSecrets.status(secret, wish.price, people.me, gifted = wish.id in gifted, name = people::name),
                             ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
                                 Text(it, style = SemsovetTheme.type.bodySmall, color = colors.kumachText)
                             }
                         }
                         if (Wishes.isNew(wish)) NewMark()
+                    }
+                }
+                if (archived.isNotEmpty()) {
+                    TextAction(
+                        if (showDone) "Скрыть исполненные" else "Исполнено: ${archived.size}",
+                        onClick = { showDone = !showDone },
+                        modifier = Modifier.offset(x = (-12).dp),
+                    )
+                    if (showDone) {
+                        archived.forEach { wish ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(Corners.card).background(colors.tile).clickable(role = Role.Button) { onOpen(wish) }
+                                    .heightIn(min = 56.dp).padding(horizontal = Spacing.m, vertical = Spacing.s).testTag(wishTag(wish.id)),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                            ) {
+                                WishThumb(session, wish.photos, size = 40.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.inkMuted)
+                                    Text(
+                                        wish.done?.let { "Получено ${Dates.dayMonth(it)}" } ?: "Подарено",
+                                        style = SemsovetTheme.type.bodySmall,
+                                        color = colors.inkMuted,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -166,6 +226,28 @@ fun PersonListScreen(
             }
         }
     }
+}
+
+/** Бюджет ближайшего повода (02-gifts п. 2.4): тайный, в области `gift:<человек>`; пусто — снять. */
+@Composable
+private fun ColumnScope.BudgetSheet(session: Session, member: MemberInfo, occasion: Upcoming, budget: Long?) {
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf(budget?.toString().orEmpty()) }
+    val amount = text.filter(Char::isDigit).toLongOrNull()?.takeIf { it > 0 }
+    Text("Бюджет ${ImportantDates.onText(occasion.date)}", style = SemsovetTheme.type.titleLarge, color = SemsovetTheme.colors.ink)
+    Text("${member.name} его не увидит. Сколько семья готова потратить — ориентир для всех, кто дарит.", style = SemsovetTheme.type.bodyMedium, color = SemsovetTheme.colors.inkMuted)
+    fun save() {
+        scope.launch {
+            session.gifts.apply(member.id, listOf(GiftSecrets.budget(occasion.date.id, amount)))
+            sheets.hide()
+        }
+    }
+    TextInput(
+        "До, ₽", text, { text = it.filter(Char::isDigit).take(9) }, placeholder = "15 000",
+        helper = "Пусто — без бюджета", tag = BUDGET_FIELD_TAG, words = false, onDone = ::save,
+    )
+    MainButton(if (amount == null && budget != null) "Снять бюджет" else "Сохранить", onClick = ::save, modifier = Modifier.fillMaxWidth())
 }
 
 /**

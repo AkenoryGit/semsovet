@@ -112,15 +112,15 @@ fun SecretBlock(session: Session, recipient: String, recipientName: String, wish
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         when {
             secret.bought -> if (GiftSecrets.canMarkBought(secret, me)) {
-                Chip("Ещё не куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, false))) })
+                Chip("Ещё не куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, false, clock()))) })
             }
             taker == me -> {
-                Chip("Куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, true))) })
+                Chip("Куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, true, clock()))) })
                 Chip("Снять бронь", selected = false, onClick = { send(listOf(GiftSecrets.release(wish.id))) })
             }
             taker != null -> Unit
             secret.group && myShare != null -> {
-                Chip("Куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, true))) })
+                Chip("Куплено", selected = false, onClick = { send(listOf(GiftSecrets.bought(wish.id, me, true, clock()))) })
                 Chip("Выйти из общего", selected = false, onClick = {
                     // Последний вышел — общего подарка больше нет.
                     val last = secret.shares.size == 1

@@ -3,6 +3,7 @@ package com.akenory.semsovet.core.gifts
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.sync.Entities
 import com.akenory.semsovet.core.sync.ScopeKind
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -85,5 +86,22 @@ class SecretsTest {
         apply(listOfNotNull(GiftSecrets.comment("w1", "pasha", "  на  Озоне дешевле ", 10, "c1")))
         assertEquals(listOf("на Озоне дешевле", "уже есть похожие"), secret()!!.comments.map { it.text })
         assertEquals(listOf("pasha", "nina"), secret()!!.comments.map { it.by })
+    }
+
+    @Test
+    fun budgetAndGifted() {
+        apply(listOf(GiftSecrets.budget("birthday-anya", 15_000)))
+        assertEquals(mapOf("birthday-anya" to 15_000L), GiftSecrets.budgets(records))
+        assertEquals("бюджет до 15${s}000${s}₽", GiftSecrets.budgetText(15_000))
+        apply(listOf(GiftSecrets.budget("birthday-anya", null)))
+        assertTrue(GiftSecrets.budgets(records).isEmpty())
+
+        apply(listOf(GiftSecrets.take("w1", "pasha"), GiftSecrets.bought("w1", "pasha", true, now = 42)))
+        assertEquals(42L, secret()!!.boughtAt)
+        val bought = LocalDate(2026, 12, 10)
+        assertTrue(GiftSecrets.gifted(secret(), bought, LocalDate(2026, 12, 19)))
+        assertFalse(GiftSecrets.gifted(secret(), bought, LocalDate(2026, 12, 1)), "куплено после повода — ждёт следующего")
+        assertFalse(GiftSecrets.gifted(secret(), bought, null))
+        assertEquals("Подарено", GiftSecrets.status(secret(), null, "nina", gifted = true) { "Паша" })
     }
 }

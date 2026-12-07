@@ -69,11 +69,20 @@ import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import com.akenory.semsovet.core.format.Dates
+import com.akenory.semsovet.core.family.Upcoming
+import com.akenory.semsovet.core.family.ImportantDates
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
 
 /** Категории желаний семьи (шаг 2.5) — дают «Подарки»; шторки берут их при открытии. */
 val LocalWishCategories = compositionLocalOf { Wishes.CATEGORIES }
 
 const val WISH_TITLE_FIELD_TAG = "wish_title"
+const val RECEIVED_CARD_TAG = "received_card"
+
+fun receivedTag(id: String) = "received-$id"
 const val WISH_PRICE_FIELD_TAG = "wish_price"
 const val WISH_LINKS_FIELD_TAG = "wish_links"
 const val WISH_NOTE_FIELD_TAG = "wish_note"
@@ -92,7 +101,23 @@ fun gripTag(id: String) = "grip-$id"
  * @param scroll прокрутка — из вкладки, над веткой по ширине.
  */
 @Composable
-fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack: (() -> Unit)?, scroll: ScrollState, child: Boolean = false) {
+fun MyListScreen(
+    session: Session,
+    personId: String,
+    all: List<Wish>,
+    onBack: (() -> Unit)?,
+    scroll: ScrollState,
+    child: Boolean = false,
+    received: Upcoming? = null,
+    today: LocalDate? = null,
+) {
+    // Полученные — в «Исполнено» внизу (шаг 2.6), порядок и номера — у остальных.
+    val wishes = remember(all) { Wishes.active(all) }
+    val fulfilled = remember(all) { Wishes.fulfilled(all) }
+    var showDone by rememberSaveable { mutableStateOf(false) }
+    // «Нет» на «Вам подарили?» — до следующего повода.
+    var askedOff by rememberSaveable { mutableStateOf("") }
+    val askKey = received?.let { "${it.date.id}/${it.next}" }
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val phone = LocalPhone.current
@@ -148,6 +173,9 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 childError?.let { Text(it, modifier = Modifier.padding(horizontal = Spacing.xs), style = SemsovetTheme.type.bodyMedium, color = colors.kumachText) }
+                if (received != null && today != null && wishes.isNotEmpty() && askedOff != askKey) {
+                    ReceivedCard(received, onYes = { sheets.show { ReceivedSheet(session, personId, wishes, today) } }, onNo = { askedOff = askKey.orEmpty() })
+                }
                 if (wishes.isEmpty()) {
                     Muted(
                         if (child) {
@@ -198,6 +226,18 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                     }
                     Muted("Голосов, броней и комментариев здесь нет — даже их числа. Пусть будет сюрприз.")
                 }
+                if (fulfilled.isNotEmpty()) {
+                    TextAction(
+                        if (showDone) "Скрыть исполненные" else "Исполнено: ${fulfilled.size}",
+                        onClick = { showDone = !showDone },
+                        modifier = Modifier.offset(x = (-12).dp),
+                    )
+                    if (showDone) {
+                        fulfilled.forEach { wish ->
+                            DoneRow(session, wish, onClick = { sheets.show { ReturnSheet(session, personId, wish) } })
+                        }
+                    }
+                }
             }
             if (child) {
                 // Ребёнку — сразу камера: снял — желание в конце списка, без названия.
@@ -226,6 +266,85 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
             }
         }
     }
+}
+
+/** «Вам подарили что-то на день рождения?» — после повода, не дольше 14 дней (02-gifts п. 2.1, 2.4). */
+@Composable
+private fun ReceivedCard(received: Upcoming, onYes: () -> Unit, onNo: () -> Unit) {
+    val colors = SemsovetTheme.colors
+    Column(
+        Modifier.fillMaxWidth().clip(Corners.card).background(colors.blush).padding(Spacing.m).testTag(RECEIVED_CARD_TAG),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text("Вам подарили что-то из списка ${ImportantDates.onText(received.date)}?", style = SemsovetTheme.type.titleMedium, color = colors.ink)
+        Text("Отметьте полученное — оно уйдёт в «Исполнено».", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Chip("Да", selected = false, onClick = onYes)
+            Chip("Нет", selected = false, onClick = onNo)
+        }
+    }
+}
+
+/** Что из списка получено: отмеченное уходит в «Исполнено» с сегодняшним днём. */
+@Composable
+private fun ColumnScope.ReceivedSheet(session: Session, personId: String, wishes: List<Wish>, today: LocalDate) {
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    Text("Что получено?", style = SemsovetTheme.type.titleLarge, color = SemsovetTheme.colors.ink)
+    wishes.forEach { wish ->
+        val on = wish.id in picked
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Sizes.button).clip(Corners.card)
+                .toggleable(value = on, role = Role.Checkbox, onValueChange = { picked = if (it) picked + wish.id else picked - wish.id })
+                .testTag(receivedTag(wish.id))
+                .padding(horizontal = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Text(if (on) "✓" else "○", style = SemsovetTheme.type.titleMedium, color = SemsovetTheme.colors.kumachText)
+            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.bodyLarge, color = SemsovetTheme.colors.ink)
+        }
+    }
+    MainButton("Сохранить", onClick = {
+        scope.launch {
+            wishes.filter { it.id in picked }.forEach { session.gifts.save(personId, it, it.copy(done = today)) }
+            sheets.hide()
+        }
+    }, modifier = Modifier.fillMaxWidth())
+}
+
+/** Исполненное: название и когда получено. */
+@Composable
+private fun DoneRow(session: Session, wish: Wish, onClick: () -> Unit) {
+    val colors = SemsovetTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clip(Corners.card).background(colors.tile).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = Spacing.m, vertical = Spacing.s).testTag(wishTag(wish.id)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        WishThumb(session, wish.photos, size = 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.inkMuted)
+            wish.done?.let { Text("Получено ${Dates.dayMonth(it)}", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
+        }
+    }
+}
+
+/** Исполненное по ошибке — вернуть в список (в конец). */
+@Composable
+private fun ColumnScope.ReturnSheet(session: Session, personId: String, wish: Wish) {
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleLarge, color = SemsovetTheme.colors.ink)
+    Text("Получено ${wish.done?.let(Dates::dayMonth).orEmpty()}. Не то — верните желание в список.", style = SemsovetTheme.type.bodyMedium, color = SemsovetTheme.colors.inkMuted)
+    MainButton("Вернуть в список", onClick = {
+        scope.launch {
+            session.gifts.save(personId, wish, wish.copy(done = null))
+            sheets.hide()
+        }
+    }, modifier = Modifier.fillMaxWidth())
 }
 
 /** Список ребёнка: крупные картинки в две колонки, короткая подпись; без фото — название на плашке. */
@@ -394,6 +513,7 @@ fun ColumnScope.WishSheet(
                 category = category,
                 note = Wishes.note(note),
                 photos = photos,
+                done = wish?.done,
             )
             scope.launch {
                 session.gifts.save(personId, wish, after)

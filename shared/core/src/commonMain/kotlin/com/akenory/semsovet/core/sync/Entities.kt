@@ -20,6 +20,7 @@ object Entities {
         "gift_comment" to ScopeKind.GIFT,
         "purchase" to ScopeKind.GIFT,
         "gift_idea" to ScopeKind.GIFT,
+        "occasion_budget" to ScopeKind.GIFT,
         // Покупки (этап 3)
         "shop_list" to ScopeKind.SHOP,
         "shop_item" to ScopeKind.SHOP,

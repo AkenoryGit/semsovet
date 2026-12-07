@@ -1,5 +1,7 @@
 package com.akenory.semsovet.core.gifts
 
+import kotlinx.datetime.LocalDate
+
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.format.Plural
 import com.akenory.semsovet.core.order.Positions
@@ -52,6 +54,8 @@ data class Wish(
     val category: String? = null,
     val note: String? = null,
     val photos: List<WishPhoto> = emptyList(),
+    /** Получено — с этого дня желание в «Исполнено» (шаг 2.6). */
+    val done: LocalDate? = null,
 )
 
 /** Цена из поля ввода. */
@@ -71,6 +75,7 @@ object Wishes {
     const val CATEGORY = "category"
     const val NOTE = "note"
     const val PHOTOS = "photos"
+    const val DONE = "done"
 
     const val TITLE_MAX = 80
     const val NOTE_MAX = 200
@@ -97,6 +102,7 @@ object Wishes {
         category = fields[CATEGORY]?.takeIf { it.isNotBlank() },
         note = fields[NOTE]?.takeIf { it.isNotBlank() },
         photos = fields[PHOTOS]?.split('\n')?.mapNotNull(WishPhoto::decode).orEmpty(),
+        done = fields[DONE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
     )
 
     fun fields(wish: Wish): Map<String, String?> = mapOf(
@@ -107,6 +113,7 @@ object Wishes {
         CATEGORY to wish.category,
         NOTE to wish.note,
         PHOTOS to wish.photos.joinToString("\n") { it.encode() }.ifEmpty { null },
+        DONE to wish.done?.toString(),
     )
 
     /** Что записать: новое желание — все поля, изменённое — только изменённые. */
@@ -191,6 +198,11 @@ object Wishes {
 
     /** Можно сохранить: есть название, а у ребёнка хватает и одного фото (02-gifts п. 2.2). */
     fun canSave(title: String?, photos: Int, child: Boolean): Boolean = title != null || child && photos > 0
+
+    /** Ещё желанные — в списке; полученные — в «Исполнено», свежие сверху (шаг 2.6). */
+    fun active(wishes: List<Wish>): List<Wish> = wishes.filter { it.done == null }
+
+    fun fulfilled(wishes: List<Wish>): List<Wish> = wishes.filter { it.done != null }.sortedByDescending { it.done }
 
     /** «4 желания». */
     fun count(n: Int): String = Plural.count(n, "желание", "желания", "желаний")

@@ -205,6 +205,7 @@ class PhonesThroughServerTest {
         iphone.session.gifts.apply(pashaId, listOf(GiftSecrets.take("w1", anyaId), GiftSecrets.bought("w1", anyaId, true)))
         iphone.session.gifts.apply(pashaId, GiftSecrets.startGroup(anyaRecords(), "w2", anyaId, newId))
         iphone.session.gifts.apply(pashaId, listOfNotNull(GiftSecrets.comment("w1", anyaId, "Чёрные, не белые", 1, newId())))
+        iphone.session.gifts.apply(pashaId, listOf(GiftSecrets.budget("holiday-holiday_new_year", 15_000)))
         nina.sync()
         val ninaRecords = nina.session.gifts.secrets(pashaId).first()
         nina.session.gifts.apply(pashaId, GiftSecrets.share(ninaRecords, "w2", demo.ninaId, 3000, newId))
