@@ -34,9 +34,13 @@ data class LoginResponse(val token: String, val account: Account)
 /**
  * Человек, который вошёл. [personId] — его id в семье (он же автор правок в журнале). [email] — null у ребёнка,
  * вошедшего по QR (шаг 1.8). [name] пустое, пока человек не назвался (новая семья, шаг 1.8).
+ * [deleteAt] — аккаунт удалится в это время (мс UTC), пока можно отменить (01-family п. 1.6).
+ *
+ * [personId] может смениться: человек вышел из семьи (его желания остаются ей под прежним id) или принял
+ * профиль, который вели взрослые. Телефон тогда стирает данные прежней семьи.
  */
 @Serializable
-data class Account(val personId: String, val email: String?, val name: String)
+data class Account(val personId: String, val email: String?, val name: String, val deleteAt: Long? = null)
 
 /**
  * Телефон в «Мои телефоны»: [signedInAt] — когда вошёл, [lastSeenAt] — когда последний раз был на связи
@@ -91,6 +95,32 @@ object ErrorCodes {
     const val MAIL_FAILED = "mail_failed"
 
     const val DEVICE_NOT_FOUND = "device_not_found"
+
+    // Семья (шаг 1.8)
+
+    /** У человека нет семьи — показать «Новая семья». */
+    const val NO_FAMILY = "no_family"
+
+    /** Человек уже в семье: создать вторую или принять приглашение нельзя (п. 1.2). */
+    const val ALREADY_IN_FAMILY = "already_in_family"
+
+    /** Приглашение или QR-код не найден: устарел, уже использован или отменён. */
+    const val INVITE_NOT_FOUND = "invite_not_found"
+
+    /** Приглашение не для ребёнка — принять его можно только после входа по почте. */
+    const val EMAIL_NEEDED = "email_needed"
+
+    /** Нет такого человека в семье. */
+    const val MEMBER_NOT_FOUND = "member_not_found"
+
+    /** Нельзя по правилам семьи (`FamilyRules`): текст объясняет почему. */
+    const val FORBIDDEN = "forbidden"
+
+    /** Имя или название пустое либо слишком длинное. */
+    const val INVALID_NAME = "invalid_name"
+
+    /** Предел семьи: людей или приглашений. */
+    const val LIMIT = "limit"
     const val BAD_REQUEST = "bad_request"
     const val NO_CLIENT = "no_client"
     const val TOO_LARGE = "too_large"
