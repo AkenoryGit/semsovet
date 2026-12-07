@@ -52,5 +52,17 @@ object FileRules {
 
     fun isId(text: String): Boolean = text.length == 32 && text.all(::isHex)
 
+    /** Фото сжимает телефон (шаг 2.2а): большое — до [PHOTO_PX] по длинной стороне, миниатюра — до [THUMB_PX], JPEG. */
+    const val PHOTO_PX = 1600
+    const val THUMB_PX = 320
+    const val JPEG_QUALITY = 85
+
+    /** Размер картинки [width] × [height], вписанной в [max] по длинной стороне; меньшая не растягивается. */
+    fun fit(width: Int, height: Int, max: Int): Pair<Int, Int> {
+        val long = maxOf(width, height)
+        if (long <= max || width <= 0 || height <= 0) return width to height
+        return maxOf(1, (width.toLong() * max / long).toInt()) to maxOf(1, (height.toLong() * max / long).toInt())
+    }
+
     internal fun isHex(c: Char) = c in '0'..'9' || c in 'a'..'f'
 }

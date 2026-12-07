@@ -3,6 +3,7 @@ package com.akenory.semsovet.core.gifts
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.format.Plural
 import com.akenory.semsovet.core.order.Positions
+import com.akenory.semsovet.core.wire.FileRef
 
 /** Цена желания в рублях: примерно ([min] == [max]) или вилкой «10–15 тыс.». */
 data class Price(val min: Long, val max: Long = min) {
@@ -24,6 +25,19 @@ data class Price(val min: Long, val max: Long = min) {
     }
 }
 
+/** Фото желания: полное (до 1600 px) и миниатюра (320 px) — два файла на сервере (шаг 2.2а). */
+data class WishPhoto(val full: FileRef, val thumb: FileRef) {
+    fun encode(): String = "${full.encode()} ${thumb.encode()}"
+
+    companion object {
+        fun decode(text: String): WishPhoto? {
+            val parts = text.trim().split(' ')
+            if (parts.size != 2) return null
+            return WishPhoto(FileRef.decode(parts[0]) ?: return null, FileRef.decode(parts[1]) ?: return null)
+        }
+    }
+}
+
 /**
  * Желание (02-gifts п. 2.2) — запись `wish` в области `wish:<человек>`. [position] — дробная позиция в
  * порядке важности (№1 — самое желанное). Название может быть пустым только у желания ребёнка из одного
@@ -37,6 +51,7 @@ data class Wish(
     val links: List<String> = emptyList(),
     val category: String? = null,
     val note: String? = null,
+    val photos: List<WishPhoto> = emptyList(),
 )
 
 /** Цена из поля ввода. */
@@ -55,10 +70,12 @@ object Wishes {
     const val LINKS = "links"
     const val CATEGORY = "category"
     const val NOTE = "note"
+    const val PHOTOS = "photos"
 
     const val TITLE_MAX = 80
     const val NOTE_MAX = 200
     const val LINKS_MAX = 5
+    const val PHOTOS_MAX = 5
     private const val PRICE_MAX = 100_000_000L
 
     const val TITLE_WRONG = "Напишите, что хочется — до 80 знаков"
@@ -79,6 +96,7 @@ object Wishes {
         links = fields[LINKS]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
         category = fields[CATEGORY]?.takeIf { it.isNotBlank() },
         note = fields[NOTE]?.takeIf { it.isNotBlank() },
+        photos = fields[PHOTOS]?.split('\n')?.mapNotNull(WishPhoto::decode).orEmpty(),
     )
 
     fun fields(wish: Wish): Map<String, String?> = mapOf(
@@ -88,6 +106,7 @@ object Wishes {
         LINKS to wish.links.joinToString("\n").ifEmpty { null },
         CATEGORY to wish.category,
         NOTE to wish.note,
+        PHOTOS to wish.photos.joinToString("\n") { it.encode() }.ifEmpty { null },
     )
 
     /** Что записать: новое желание — все поля, изменённое — только изменённые. */
@@ -159,6 +178,12 @@ object Wishes {
     /** Подпись в списке: «≈ 6 000 ₽ · Дом»; ничего нет — null. */
     fun subtitle(wish: Wish): String? =
         listOfNotNull(wish.price?.let(::priceText), wish.category).joinToString(" · ").ifEmpty { null }
+
+    /** Название в списке: у желания ребёнка из одного фото его ещё нет. */
+    fun shownTitle(wish: Wish): String = wish.title.ifEmpty { "Без названия" }
+
+    /** Можно сохранить: есть название, а у ребёнка хватает и одного фото (02-gifts п. 2.2). */
+    fun canSave(title: String?, photos: Int, child: Boolean): Boolean = title != null || child && photos > 0
 
     /** «4 желания». */
     fun count(n: Int): String = Plural.count(n, "желание", "желания", "желаний")

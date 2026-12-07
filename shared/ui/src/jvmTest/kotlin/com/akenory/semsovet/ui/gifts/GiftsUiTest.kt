@@ -18,6 +18,7 @@ import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.gifts.Price
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.ui.TestPhone
 import com.akenory.semsovet.ui.components.SHEET_TAG
 import com.akenory.semsovet.ui.shell.TAB_BAR_TAG
@@ -108,5 +109,45 @@ class GiftsUiTest {
         waitUntil(timeoutMillis = 5_000) { phone.mine().size == 2 }
         onNodeWithText("Настольная игра").assertDoesNotExist()
         assertTrue(phone.mine().none { it.id == game.id })
+    }
+
+    /**
+     * Фото желания (шаг 2.2а): из галереи — сколько выбрали, с камеры — одно; файлы уходят на сервер сразу,
+     * в запись — ссылки на большое фото и миниатюру.
+     */
+    @Test
+    fun wishPhotos() = runComposeUiTest {
+        val phone = TestPhone()
+        phone.actions.photos = listOf(Photo(byteArrayOf(1, 2, 3), byteArrayOf(4, 5)), Photo(byteArrayOf(6, 7, 8), byteArrayOf(9)))
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        waitForText("Пока пусто — добавьте, что хочется")
+
+        onNodeWithText("Желание").performClick()
+        waitForText("Новое желание")
+        onNodeWithTag(WISH_TITLE_FIELD_TAG).performTextInput("Рюкзак")
+        onNodeWithTag(PHOTO_GALLERY_TAG).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(photoTag(1))).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(false, phone.actions.pickedFromCamera)
+        assertEquals(4, phone.server.files.size)
+        inSheet("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { phone.mine().singleOrNull()?.photos?.size == 2 }
+        val first = phone.mine().single().photos.first()
+        assertEquals(listOf<Byte>(1, 2, 3), phone.server.files.getValue(first.full.id).toList())
+        assertEquals(listOf<Byte>(4, 5), phone.server.files.getValue(first.thumb.id).toList())
+
+        // С камеры — одно фото, оно встаёт третьим.
+        onNodeWithTag(MY_LIST_TAG).performClick()
+        val bag = phone.mine().single()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(wishTag(bag.id))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(wishTag(bag.id)).performClick()
+        waitForText("Желание")
+        onNodeWithTag(PHOTO_CAMERA_TAG).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(photoTag(2))).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(true, phone.actions.pickedFromCamera)
+        inSheet("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { phone.mine().single().photos.size == 3 }
+        assertEquals("Рюкзак", phone.mine().single().title)
     }
 }

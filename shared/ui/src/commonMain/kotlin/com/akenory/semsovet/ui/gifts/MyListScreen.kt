@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -48,11 +49,16 @@ import androidx.compose.ui.zIndex
 import com.akenory.semsovet.core.gifts.PriceInput
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
+import com.akenory.semsovet.core.gifts.WishPhoto
 import com.akenory.semsovet.core.sync.Ids
+import com.akenory.semsovet.core.sync.Scope
+import com.akenory.semsovet.data.account.Outcome
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.ui.components.BackTopBar
 import com.akenory.semsovet.ui.components.Chip
 import com.akenory.semsovet.ui.components.Icons
+import com.akenory.semsovet.ui.components.LocalPhone
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.TextAction
@@ -76,14 +82,19 @@ fun gripTag(id: String) = "grip-$id"
  * «Мой список» (02-gifts п. 2.1, макет «2. Мой список»): желания по важности с номером, порядок —
  * перетаскиванием за точки справа (и действиями «Выше» / «Ниже» для TalkBack и VoiceOver). Голосов, броней и
  * комментариев здесь нет — даже их числа. Нажатие на желание — шторка правки; главная кнопка — «Желание».
+ * У ребёнка (02-gifts п. 2.1) — крупные картинки в две колонки и главная кнопка «Сфотографировать»: желание из
+ * одного фото, название допишут взрослые.
  *
  * @param scroll прокрутка — из вкладки, над веткой по ширине.
  */
 @Composable
-fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack: (() -> Unit)?, scroll: ScrollState) {
+fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack: (() -> Unit)?, scroll: ScrollState, child: Boolean = false) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
+    val phone = LocalPhone.current
     val scope = rememberCoroutineScope()
+    var childError: String? by remember { mutableStateOf(null) }
+    var sending by remember { mutableStateOf(false) }
     val gap = 8.dp
     val gapPx = with(LocalDensity.current) { gap.toPx() }
     // Перетаскивание: свой порядок на время жеста, сдвиг пальца и высоты строк.
@@ -131,8 +142,17 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                 Modifier.fillMaxSize().verticalScroll(scroll).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
+                childError?.let { Text(it, modifier = Modifier.padding(horizontal = Spacing.xs), style = SemsovetTheme.type.bodyMedium, color = colors.kumachText) }
                 if (wishes.isEmpty()) {
-                    Muted("Здесь — то, что вам хочется. Добавьте первое желание: название, примерная цена, ссылка. Семья увидит список, а вы не увидите, кто что выбрал.")
+                    Muted(
+                        if (child) {
+                            "Здесь — то, что тебе хочется. Сфотографируй игрушку или картинку — взрослые увидят и допишут название."
+                        } else {
+                            "Здесь — то, что вам хочется. Добавьте первое желание: название, примерная цена, ссылка. Семья увидит список, а вы не увидите, кто что выбрал."
+                        },
+                    )
+                } else if (child) {
+                    ChildGrid(session, wishes) { wish -> sheets.show { WishSheet(session, personId, wishes, wish, child = true) } }
                 } else {
                     Muted("Порядок важен: №1 — самое желанное. Потяните за точки справа, чтобы поменять.")
                     val byId = wishes.associateBy { it.id }
@@ -140,6 +160,7 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                         val wish = byId[id] ?: return@forEachIndexed
                         key(id) {
                             WishRow(
+                                session = session,
                                 number = index + 1,
                                 wish = wish,
                                 modifier = Modifier
@@ -173,11 +194,61 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                     Muted("Голосов, броней и комментариев здесь нет — даже их числа. Пусть будет сюрприз.")
                 }
             }
-            MainButton(
-                "Желание",
-                onClick = { sheets.show { WishSheet(session, personId, wishes, null) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
-            )
+            if (child) {
+                // Ребёнку — сразу камера: снял — желание в конце списка, без названия.
+                MainButton("Сфотографировать", busy = sending, onClick = {
+                    childError = null
+                    phone.pickPhotos(camera = true, max = 1, onPicked = { picked ->
+                        sending = true
+                        scope.launch {
+                            when (val sent = session.photos.upload(Scope.wish(personId), picked.first())) {
+                                is Outcome.Ok -> session.gifts.save(
+                                    personId, null,
+                                    Wish(id = Ids.newId(), title = "", position = Wishes.newPosition(wishes), photos = listOf(sent.value)),
+                                )
+                                is Outcome.Failed -> childError = sent.message
+                            }
+                            sending = false
+                        }
+                    }, onFail = { childError = it })
+                }, modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l))
+            } else {
+                MainButton(
+                    "Желание",
+                    onClick = { sheets.show { WishSheet(session, personId, wishes, null) } },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
+                )
+            }
+        }
+    }
+}
+
+/** Список ребёнка: крупные картинки в две колонки, короткая подпись; без фото — название на плашке. */
+@Composable
+private fun ChildGrid(session: Session, wishes: List<Wish>, onOpen: (Wish) -> Unit) {
+    val colors = SemsovetTheme.colors
+    wishes.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            pair.forEach { wish ->
+                Column(
+                    Modifier.weight(1f).clip(Corners.card).background(colors.tile)
+                        .clickable(role = Role.Button) { onOpen(wish) }
+                        .testTag(wishTag(wish.id)),
+                ) {
+                    val photo = wish.photos.firstOrNull()
+                    if (photo != null) {
+                        PhotoImage(session, photo.thumb, Modifier.fillMaxWidth().aspectRatio(1f), description = Wishes.shownTitle(wish))
+                    }
+                    Text(
+                        Wishes.shownTitle(wish),
+                        modifier = Modifier.padding(Spacing.m),
+                        style = SemsovetTheme.type.titleMedium,
+                        color = if (wish.title.isEmpty()) colors.inkMuted else colors.ink,
+                        maxLines = 2,
+                    )
+                }
+            }
+            if (pair.size == 1) Box(Modifier.weight(1f))
         }
     }
 }
@@ -187,9 +258,9 @@ private fun Muted(text: String) {
     Text(text, modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs), style = SemsovetTheme.type.bodyMedium, color = SemsovetTheme.colors.inkMuted)
 }
 
-/** Строка желания: номер, название, «≈ 6 000 ₽ · Дом», точки для перетаскивания (48 dp). */
+/** Строка желания: номер, первое фото, название, «≈ 6 000 ₽ · Дом», точки для перетаскивания (48 dp). */
 @Composable
-private fun WishRow(number: Int, wish: Wish, modifier: Modifier, grip: Modifier, onClick: () -> Unit) {
+private fun WishRow(session: Session, number: Int, wish: Wish, modifier: Modifier, grip: Modifier, onClick: () -> Unit) {
     val colors = SemsovetTheme.colors
     Row(
         modifier
@@ -210,8 +281,9 @@ private fun WishRow(number: Int, wish: Wish, modifier: Modifier, grip: Modifier,
             color = colors.kumachText,
             textAlign = TextAlign.Center,
         )
+        WishThumb(session, wish.photos)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(wish.title.ifEmpty { "Без названия" }, style = SemsovetTheme.type.titleMedium, color = colors.ink)
+            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.ink)
             Wishes.subtitle(wish)?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
         }
         Box(grip.size(Sizes.button).testTag(gripTag(wish.id)), contentAlignment = Alignment.Center) {
@@ -222,16 +294,41 @@ private fun WishRow(number: Int, wish: Wish, modifier: Modifier, grip: Modifier,
 
 /**
  * Новое желание или правка своего (02-gifts п. 2.2): ссылки, название, цена «примерно» (можно вилкой),
- * категория, заметка. Фото — шаг 2.2, название и картинка по ссылке — шаг 2.8. У сохранённого — «Удалить».
+ * категория, заметка, до пяти фото (шаг 2.2а: уходят на сервер сразу, запись — по «Сохранить»). Название и
+ * картинка по ссылке — шаг 2.8. У сохранённого — «Удалить».
  *
  * @param wishes список сейчас: новое желание встаёт в конец.
+ * @param child список ребёнка: хватает одного фото, название допишут взрослые.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColumnScope.WishSheet(session: Session, personId: String, wishes: List<Wish>, wish: Wish?) {
+fun ColumnScope.WishSheet(session: Session, personId: String, wishes: List<Wish>, wish: Wish?, child: Boolean = false) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
+    val phone = LocalPhone.current
     val scope = rememberCoroutineScope()
+    var photos by remember { mutableStateOf(wish?.photos.orEmpty()) }
+    var sending by remember { mutableStateOf(false) }
+    var photoError: String? by remember { mutableStateOf(null) }
+    var viewing: Int? by remember { mutableStateOf(null) }
+
+    fun send(picked: List<Photo>) {
+        sending = true
+        photoError = null
+        scope.launch {
+            for (photo in picked) {
+                when (val sent = session.photos.upload(Scope.wish(personId), photo)) {
+                    is Outcome.Ok -> photos = (photos + sent.value).take(Wishes.PHOTOS_MAX)
+                    is Outcome.Failed -> {
+                        photoError = sent.message
+                        break
+                    }
+                }
+            }
+            sending = false
+        }
+    }
+
     var links by remember { mutableStateOf(Wishes.linksText(wish?.links.orEmpty())) }
     var title by remember { mutableStateOf(wish?.title.orEmpty()) }
     var price by remember { mutableStateOf(Wishes.priceInput(wish?.price)) }
@@ -255,21 +352,35 @@ fun ColumnScope.WishSheet(session: Session, personId: String, wishes: List<Wish>
             }
         }
     }
+    PhotosField(
+        session, photos, sending, photoError,
+        onAdd = { camera -> phone.pickPhotos(camera, Wishes.PHOTOS_MAX - photos.size, ::send) { photoError = it } },
+        onOpen = { viewing = it },
+    )
+    viewing?.let { start ->
+        PhotoViewer(session, photos, start, onClose = { viewing = null }, onRemove = { index ->
+            photos = photos.filterIndexed { i, _ -> i != index }
+            viewing = null
+        })
+    }
     TextInput("Заметка", note, { note = it }, placeholder = "Размер, цвет, «любой из этих двух»", tag = WISH_NOTE_FIELD_TAG)
-    MainButton("Сохранить", onClick = {
+    MainButton("Сохранить", busy = sending, onClick = {
         val name = Wishes.title(title)
         val parsed = Wishes.price(price)
-        titleError = if (name == null) Wishes.TITLE_WRONG else null
+        // Ребёнку хватает фото: пустое название допишут взрослые. Слишком длинное — ошибка у всех.
+        val titleOk = Wishes.canSave(name, photos.size, child) && (name != null || title.isBlank())
+        titleError = if (!titleOk) Wishes.TITLE_WRONG else null
         priceError = (parsed as? PriceInput.Wrong)?.message
-        if (name != null && parsed is PriceInput.Ok) {
+        if (titleOk && parsed is PriceInput.Ok && !sending) {
             val after = Wish(
                 id = wish?.id ?: Ids.newId(),
-                title = name,
+                title = name.orEmpty(),
                 position = wish?.position ?: Wishes.newPosition(wishes),
                 price = parsed.price,
                 links = Wishes.links(links),
                 category = category,
                 note = Wishes.note(note),
+                photos = photos,
             )
             scope.launch {
                 session.gifts.save(personId, wish, after)

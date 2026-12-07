@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
+import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.ui.components.Group
@@ -52,20 +53,22 @@ object GiftRoutes {
 fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String) -> Unit) {
     val wishesFlow = remember(account.personId) { session.gifts.wishes(account.personId) }
     val mine by wishesFlow.collectAsState(emptyList())
+    val family by session.family.state.collectAsState()
+    val child = family?.family?.members?.firstOrNull { it.id == account.personId }?.role == Role.CHILD
     val myScroll = rememberScrollState()
     val wide = LocalWide.current
     val myOpen = route == GiftRoutes.MY
     TwoPane(
         list = {
             if (myOpen && !wide) {
-                MyListScreen(session, account.personId, mine, onBack = { onRoute("") }, scroll = myScroll)
+                MyListScreen(session, account.personId, mine, onBack = { onRoute("") }, scroll = myScroll, child = child)
             } else {
-                GiftsOverview(session, account.personId, mine, selected = wide && myOpen, showButton = !(wide && myOpen)) { onRoute(GiftRoutes.MY) }
+                GiftsOverview(session, account.personId, mine, child, selected = wide && myOpen, showButton = !(wide && myOpen)) { onRoute(GiftRoutes.MY) }
             }
         },
         detail = {
             if (myOpen) {
-                MyListScreen(session, account.personId, mine, onBack = null, scroll = myScroll)
+                MyListScreen(session, account.personId, mine, onBack = null, scroll = myScroll, child = child)
             } else {
                 Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
                     Text(
@@ -83,7 +86,7 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
 
 /** Люди семьи карточками; первая — «Мой список». Главная кнопка — «Желание» (в свой список). */
 @Composable
-private fun GiftsOverview(session: Session, personId: String, mine: List<Wish>, selected: Boolean, showButton: Boolean, onMy: () -> Unit) {
+private fun GiftsOverview(session: Session, personId: String, mine: List<Wish>, child: Boolean, selected: Boolean, showButton: Boolean, onMy: () -> Unit) {
     val sheets = LocalSheets.current
     val scroll: ScrollState = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -107,7 +110,7 @@ private fun GiftsOverview(session: Session, personId: String, mine: List<Wish>, 
             if (showButton) {
                 MainButton(
                     "Желание",
-                    onClick = { sheets.show { WishSheet(session, personId, mine, null) } },
+                    onClick = { sheets.show { WishSheet(session, personId, mine, null, child) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
                 )
             }

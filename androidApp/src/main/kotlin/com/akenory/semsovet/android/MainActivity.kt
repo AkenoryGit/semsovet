@@ -1,20 +1,33 @@
 package com.akenory.semsovet.android
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.akenory.semsovet.core.gifts.Wishes
+import com.akenory.semsovet.core.wire.FileRules
 import com.akenory.semsovet.core.wire.Platform
+import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.ui.SemsovetApp
 import com.akenory.semsovet.ui.components.IncomingLinks
 import com.akenory.semsovet.ui.components.PhoneActions
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,9 +75,70 @@ class MainActivity : ComponentActivity() {
 
 /**
  * «Поделиться» — выбор приложения Android, «Скопировать» — буфер обмена (Android сам покажет, что скопировано),
- * камера — сканер Google Play services: своё окно камеры, разрешение приложению не нужно.
+ * камера — сканер Google Play services: своё окно камеры, разрешение приложению не нужно. Фото (шаг 2.2а) —
+ * системный выбор фото (разрешение на галерею не нужно) и приложение камеры; сжатие — здесь, не в главном потоке.
+ * Создаётся в `onCreate`: окна выбора регистрируются до показа экрана.
  */
 private class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
+    private var picked: ((List<Photo>) -> Unit)? = null
+    private var failed: ((String) -> Unit)? = null
+    private var max = 1
+    private var shot: Uri? = null
+
+    private val gallery = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Wishes.PHOTOS_MAX)) { uris ->
+        compress(uris.take(max))
+    }
+
+    private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        shot?.takeIf { ok }?.let { compress(listOf(it)) }
+    }
+
+    override fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) {
+        picked = onPicked
+        failed = onFail
+        this.max = max
+        try {
+            if (camera) {
+                // Снимок — во временный файл приложения: камера пишет туда через FileProvider.
+                val dir = File(activity.cacheDir, "camera").apply { mkdirs() }
+                val file = File(dir, "shot.jpg")
+                shot = FileProvider.getUriForFile(activity, "${activity.packageName}.photos", file).also { this.camera.launch(it) }
+            } else {
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        } catch (e: ActivityNotFoundException) {
+            onFail(if (camera) "На телефоне нет приложения камеры" else "На телефоне нет галереи")
+        }
+    }
+
+    private fun compress(uris: List<Uri>) {
+        val done = picked ?: return
+        val fail = failed
+        if (uris.isEmpty()) return
+        thread(name = "photos") {
+            val photos = runCatching { uris.map(::photo) }
+            activity.runOnUiThread {
+                photos.onSuccess(done).onFailure { fail?.invoke("Не получилось открыть фото — попробуйте другое") }
+            }
+        }
+    }
+
+    /** Большое — до 1600 px (поворот по EXIF ImageDecoder учитывает сам), миниатюра — до 320 px. */
+    private fun photo(uri: Uri): Photo {
+        val source = ImageDecoder.createSource(activity.contentResolver, uri)
+        val full = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val (width, height) = FileRules.fit(info.size.width, info.size.height, FileRules.PHOTO_PX)
+            decoder.setTargetSize(width, height)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        val (width, height) = FileRules.fit(full.width, full.height, FileRules.THUMB_PX)
+        val thumb = Bitmap.createScaledBitmap(full, width, height, true)
+        return Photo(full.jpeg(), thumb.jpeg())
+    }
+
+    private fun Bitmap.jpeg(): ByteArray =
+        ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, FileRules.JPEG_QUALITY, it) }.toByteArray()
+
     override fun share(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         activity.startActivity(Intent.createChooser(send, null))

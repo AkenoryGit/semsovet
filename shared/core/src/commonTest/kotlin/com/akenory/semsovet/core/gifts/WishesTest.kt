@@ -1,6 +1,7 @@
 package com.akenory.semsovet.core.gifts
 
 import com.akenory.semsovet.core.format.Money
+import com.akenory.semsovet.core.wire.FileRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -47,6 +48,19 @@ class WishesTest {
         val after = wish.copy(price = Price(5500), note = null)
         assertEquals(mapOf(Wishes.PRICE to "5500", Wishes.NOTE to null), Wishes.changes(wish, after))
         assertEquals(Wishes.fields(wish), Wishes.changes(null, wish))
+    }
+
+    @Test
+    fun photos() {
+        val full = FileRef("a".repeat(32), 300_000, "1".repeat(64))
+        val thumb = FileRef("b".repeat(32), 20_000, "2".repeat(64))
+        val wish = Wish("w1", "", "V", photos = listOf(WishPhoto(full, thumb)))
+        assertEquals(wish, Wishes.parse("w1", Wishes.fields(wish)))
+        assertEquals("Без названия", Wishes.shownTitle(wish))
+        assertTrue(Wishes.canSave(null, photos = 1, child = true))
+        assertEquals(false, Wishes.canSave(null, photos = 1, child = false))
+        assertEquals(false, Wishes.canSave(null, photos = 0, child = true))
+        assertNull(WishPhoto.decode("испорчено"))
     }
 
     @Test

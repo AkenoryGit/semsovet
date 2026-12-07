@@ -11,6 +11,7 @@ import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.gifts.GiftsRepo
+import com.akenory.semsovet.data.files.PhotosRepo
 import com.akenory.semsovet.data.net.ApiError
 import com.akenory.semsovet.data.net.SemsovetApi
 import com.akenory.semsovet.data.sync.LocalStore
@@ -65,6 +66,9 @@ class Session(
 
     /** Подарки (этап 2): желания, позже — тайное. */
     val gifts: GiftsRepo = GiftsRepo(this)
+
+    /** Фото (шаг 2.2а): отправить, получить. */
+    val photos: PhotosRepo = PhotosRepo(this)
 
     /** «Получить код»: письмо на [email]. Неверный адрес до сервера не уходит. */
     suspend fun requestCode(email: String): Outcome<CodeRequested> {

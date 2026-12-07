@@ -4,6 +4,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.iosSession
+import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.data.sync.Syncer
 import com.akenory.semsovet.ui.SemsovetApp
 import com.akenory.semsovet.ui.components.IncomingLinks
@@ -53,9 +54,15 @@ interface QrResult {
     fun failed(message: String)
 }
 
-/** «Поделиться» — шторка iPhone, «Скопировать» — общий буфер обмена, камера — [scanner]. */
+/** «Поделиться» — шторка iPhone, «Скопировать» — общий буфер обмена, камера для QR — [scanner], фото — [IosPhotos]. */
 private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
     var controller: UIViewController? = null
+    private val photos = IosPhotos()
+
+    override fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) {
+        val owner = controller ?: return onFail("Окно ещё не готово — попробуйте ещё раз")
+        photos.pick(owner, camera, max, onPicked, onFail)
+    }
 
     override fun share(text: String) {
         val owner = controller ?: return

@@ -1,6 +1,7 @@
 package com.akenory.semsovet.ui.components
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.akenory.semsovet.data.files.Photo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Что умеет телефон за пределами экранов Compose: поделиться ссылкой (Android — выбор приложения, iPhone —
  * шторка «Поделиться») и скопировать её (шаг 1.8а), отсканировать QR-код (1.8б: Android — сканер Google Play
- * services, iPhone — VisionKit). Платформа отдаёт своё в `SemsovetApp`.
+ * services, iPhone — VisionKit), снять или выбрать фото (2.2а). Платформа отдаёт своё в `SemsovetApp`.
  */
 interface PhoneActions {
     fun share(text: String)
@@ -17,6 +18,12 @@ interface PhoneActions {
 
     /** Камера: нашла QR-код — [onFound] с его текстом; закрыли — ничего; камеры нет — [onFail] с объяснением. */
     fun scanQr(onFound: (String) -> Unit, onFail: (String) -> Unit)
+
+    /**
+     * Фото (шаг 2.2а): [camera] — снять, иначе — выбрать из галереи, не больше [max]. Телефон сам сжимает
+     * (`FileRules.fit`: до 1600 px и миниатюра до 320 px, JPEG). Закрыли — ничего; не вышло — [onFail].
+     */
+    fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit)
 }
 
 /**
@@ -44,9 +51,14 @@ class IncomingLinks {
 
 val LocalLinks = staticCompositionLocalOf { IncomingLinks.shared }
 
-/** Без платформы (тесты): ничего не делает, но запоминает последнее; камера «видит» [qr]. */
+/** Без платформы (тесты): ничего не делает, но запоминает последнее; камера «видит» [qr], галерея — [photos]. */
 class NoPhoneActions : PhoneActions {
     var qr: String? = null
+    var photos: List<Photo> = emptyList()
+
+    /** Откуда просили фото в последний раз: true — камера. */
+    var pickedFromCamera: Boolean? = null
+        private set
 
     var shared: String? = null
         private set
@@ -63,6 +75,11 @@ class NoPhoneActions : PhoneActions {
 
     override fun scanQr(onFound: (String) -> Unit, onFail: (String) -> Unit) {
         qr?.let(onFound) ?: onFail("Камеры нет")
+    }
+
+    override fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) {
+        pickedFromCamera = camera
+        if (photos.isEmpty()) onFail("Камеры нет") else onPicked(photos.take(if (camera) 1 else max))
     }
 }
 

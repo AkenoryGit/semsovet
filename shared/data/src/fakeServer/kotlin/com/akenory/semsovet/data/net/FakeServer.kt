@@ -12,6 +12,8 @@ import com.akenory.semsovet.core.wire.DeviceList
 import com.akenory.semsovet.core.wire.Done
 import com.akenory.semsovet.core.wire.ErrorBody
 import com.akenory.semsovet.core.wire.ErrorCodes
+import com.akenory.semsovet.core.wire.FilePaths
+import com.akenory.semsovet.core.wire.FileRef
 import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.core.wire.VerifyRequest
@@ -31,6 +33,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.serialization.KSerializer
@@ -100,6 +103,9 @@ class FakeServer {
     /** Телефон с этим токеном — вышел ли на нём человек (сервер забыл токен). */
     fun signedIn(token: String): Boolean = devices.any { it.token == token }
 
+    /** Файлы семьи (шаг 2.2а): номер → байты, без проверки областей — её проверяют тесты сервера. */
+    val files = mutableMapOf<String, ByteArray>()
+
     val engine = MockEngine { request -> handle(request) }
 
     /** Клиент сервера для телефона с версией [client]. */
@@ -140,6 +146,17 @@ class FakeServer {
                             ?: return error(HttpStatusCode.NotFound, ErrorCodes.DEVICE_NOT_FOUND, "Этот телефон уже вышел")
                         devices.remove(target)
                         ok(Done.serializer(), Done())
+                    }
+                    request.method == HttpMethod.Post && path == FilePaths.FILES_PATH -> {
+                        val bytes = (request.body as OutgoingContent.ByteArrayContent).bytes()
+                        val id = (files.size + 1).toString().padStart(32, '0')
+                        files[id] = bytes
+                        ok(FileRef.serializer(), FileRef(id, bytes.size.toLong(), "0".repeat(64)))
+                    }
+                    request.method == HttpMethod.Get && path.startsWith(FilePaths.FILES_PATH + "/") -> {
+                        val bytes = files[path.removePrefix(FilePaths.FILES_PATH + "/")]
+                            ?: return error(HttpStatusCode.NotFound, ErrorCodes.FILE_NOT_FOUND, "Файла нет")
+                        respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
                     }
                     request.method == HttpMethod.Post && path == "/auth/logout" -> {
                         devices.remove(device)

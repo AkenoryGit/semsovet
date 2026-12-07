@@ -13,6 +13,8 @@ import com.akenory.semsovet.core.wire.Done
 import com.akenory.semsovet.core.wire.ErrorBody
 import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.FamilyState
+import com.akenory.semsovet.core.wire.FilePaths
+import com.akenory.semsovet.core.wire.FileRef
 import com.akenory.semsovet.core.wire.InviteCreated
 import com.akenory.semsovet.core.wire.InviteLoginRequest
 import com.akenory.semsovet.core.wire.InvitePreview
@@ -40,10 +42,14 @@ import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
+import io.ktor.client.call.body
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
@@ -176,6 +182,21 @@ class SemsovetApi(
     suspend fun scope(token: String, scope: String): ScopeChanges =
         send(HttpMethod.Get, "${SyncPaths.SCOPE_PATH}?scope=${scope.encodeURLParameter()}", token, ScopeChanges.serializer())
 
+    // ---------------------------------------------------------------- файлы (шаг 2.2, server/README.md)
+
+    /** `POST /files?scope=…`: фото или документ в область [scope]; ответ — ссылка на файл для записи. */
+    suspend fun upload(token: String, scope: String, bytes: ByteArray, type: String): FileRef = send(
+        HttpMethod.Post, "${FilePaths.FILES_PATH}?scope=${scope.encodeURLParameter()}", token, FileRef.serializer(),
+        content = ByteArrayContent(bytes, ContentType.parse(type)),
+    )
+
+    /** `GET /files/<id>`: сам файл. */
+    suspend fun file(token: String, id: String): ByteArray {
+        val response = request(HttpMethod.Get, "${FilePaths.FILES_PATH}/$id", token, null)
+        if (response.status.isSuccess()) return network { response.body<ByteArray>() }
+        throw failure(response, network { response.bodyAsText() })
+    }
+
     /**
      * `WS /sync/live`, пока приложение открыто: [onNew] — сразу после подключения (пока сокета не было, могло
      * прийти новое) и на каждое «есть новое». Возвращается, когда сокет закрылся; не подключился — [ApiError].
@@ -205,23 +226,36 @@ class SemsovetApi(
 
     private fun <T> body(serializer: KSerializer<T>, value: T): String = WireJson.encodeToString(serializer, value)
 
-    private suspend fun <T> send(method: HttpMethod, path: String, token: String?, answer: KSerializer<T>, body: String? = null): T {
-        val response = network {
-            http.request(baseUrl.trimEnd('/') + path) {
-                this.method = method
-                header(ClientInfo.HEADER, client.header())
-                if (token != null) bearerAuth(token)
-                if (body != null) setBody(TextContent(body, ContentType.Application.Json))
-            }
-        }
+    private suspend fun <T> send(
+        method: HttpMethod,
+        path: String,
+        token: String?,
+        answer: KSerializer<T>,
+        body: String? = null,
+        content: OutgoingContent? = null,
+    ): T {
+        val response = request(method, path, token, content ?: body?.let { TextContent(it, ContentType.Application.Json) })
         val text = network { response.bodyAsText() }
         if (response.status.isSuccess()) {
             return runCatching { WireJson.decodeFromString(answer, text) }.getOrNull() ?: throw serverError()
         }
-        // Ответ не от Семсовета (страница Caddy, обрыв) — без кода: общий текст, а не «войдите заново».
-        val error = runCatching { WireJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull() ?: throw serverError()
+        throw failure(response, text)
+    }
+
+    private suspend fun request(method: HttpMethod, path: String, token: String?, content: OutgoingContent?): HttpResponse = network {
+        http.request(baseUrl.trimEnd('/') + path) {
+            this.method = method
+            header(ClientInfo.HEADER, client.header())
+            if (token != null) bearerAuth(token)
+            if (content != null) setBody(content)
+        }
+    }
+
+    /** Ответ с ошибкой. Не от Семсовета (страница Caddy, обрыв) — без кода: общий текст, а не «войдите заново». */
+    private fun failure(response: HttpResponse, text: String): ApiError {
+        val error = runCatching { WireJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull() ?: return serverError()
         val retryAfter = error.retryAfter ?: response.headers[HttpHeaders.RetryAfter]?.toIntOrNull()
-        throw ApiError(error.code, error.message, retryAfter)
+        return ApiError(error.code, error.message, retryAfter)
     }
 
     private suspend fun <T> network(block: suspend () -> T): T = try {

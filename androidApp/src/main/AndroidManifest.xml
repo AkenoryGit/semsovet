@@ -40,6 +40,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Снимок для желания (шаг 2.2а): приложение камеры пишет его во временный файл через этот адрес. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
+
         <!-- Сканер QR-кодов Google Play services ставится вместе с приложением, а не при первом сканировании. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
