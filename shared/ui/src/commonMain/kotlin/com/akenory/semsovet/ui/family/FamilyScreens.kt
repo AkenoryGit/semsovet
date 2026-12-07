@@ -320,7 +320,7 @@ fun MemberScreen(session: Session, account: Account, state: FamilyState?, member
                     onClick = {
                         sheets.show {
                             ConfirmSheet(
-                                title = if (forget) "Удалить данные ${member.name}?" else "Удалить ${member.name} из семьи?",
+                                title = if (forget) "Удалить данные: ${member.name}?" else "Удалить из семьи: ${member.name}?",
                                 text = if (forget) {
                                     "Список желаний и всё, что связано с этим человеком, сотрётся у всей семьи."
                                 } else {

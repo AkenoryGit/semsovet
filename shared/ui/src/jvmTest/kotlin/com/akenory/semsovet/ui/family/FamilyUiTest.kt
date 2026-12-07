@@ -130,7 +130,9 @@ class FamilyUiTest {
         onNodeWithText("Удалить из семьи").performClick()
         inSheet("Удалить")
 
-        waitForText("Вышли из семьи")
+        // Экран человека остаётся: он «вышел», его желания у семьи; теперь можно удалить и данные.
+        waitForText("Вышел из семьи")
+        onNodeWithText("Удалить его данные").assertExists()
         assertTrue(anya.left)
     }
 }

@@ -9,6 +9,7 @@ import com.akenory.semsovet.ui.components.PhoneActions
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 
 // Входы для Swift (iosApp): Kotlin-имена этого файла видны там как MainViewControllerKt.*.
 
