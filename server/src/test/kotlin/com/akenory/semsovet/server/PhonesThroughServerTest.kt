@@ -154,13 +154,19 @@ class PhonesThroughServerTest {
         iphone.store().edit(gifts, "vote", "v1", mapOf("on" to "true"))
         nina.store().edit(gifts, "gift_idea", "i1", mapOf("title" to "Удочка"))
         // Правки одного поля на двух телефонах: побеждает поздняя метка, у всех одинаково.
+        fold.store().edit(Scope.Menu, "want", "m1", mapOf("title" to "Сырники"))
+        iphone.store().edit(Scope.Menu, "want", "m1", mapOf("title" to "Блины"))
+        // Чужой список желаний взрослому не правится: сервер отклоняет, у остальных этой правки нет.
         iphone.store().edit(wishes, "wish", "w1", mapOf("note" to "Чёрные"))
         repeat(2) { listOf(fold, iphone, nina).forEach { it.sync() } }
 
         val wish = fold.snapshot(wishes)
-        assertEquals(mapOf("title" to "Наушники", "price" to "12000", "note" to "Чёрные"), wish.values.single())
-        assertEquals(wish, iphone.snapshot(wishes))
+        assertEquals(mapOf("title" to "Наушники", "price" to "12000"), wish.values.single())
         assertEquals(wish, nina.snapshot(wishes))
+        assertEquals(wish, iphone.snapshot(wishes), "отклонённое сервер вернул как было")
+        assertEquals("Блины", fold.snapshot(Scope.Menu).values.single()["title"])
+        assertEquals(fold.snapshot(Scope.Menu), iphone.snapshot(Scope.Menu))
+        assertTrue(nina.snapshot(Scope.Menu).isEmpty(), "родственнику меню не видно")
 
         // Тайна подарков: у Паши нет ни голоса, ни тайной идеи, у остальных — обе записи.
         assertFalse(gifts in fold.store().storedScopes())
