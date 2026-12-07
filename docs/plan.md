@@ -42,7 +42,7 @@
 | Шаг | Что | Читать | Результат и проверка |
 | --- | --- | --- | --- |
 | [x] 1.1 | Каркас проекта | `architecture` 1–2 | Модули KMP, Gradle вокруг готовой темы и шрифтов в `shared/ui` (`packageOfResClass = "com.akenory.semsovet.ui.resources"`), пустые вкладки (на разложенном Fold — столбиком слева), иконка из `design/icon/7ya/android/res` (фон значка на заставке Android 12+ — кумач). Сборка в Actions: тесты, lint, проверка `make_tokens.py` (контраст и `Color.kt` совпадает с `tokens.json`), APK в релиз «Последняя сборка», компиляция под iOS. Проверка: APK ставится на Fold, вкладки переключаются, разложенный Fold — две панели |
-| [ ] 1.2 | iPhone и TestFlight | `architecture` 8 | `iosApp` с иконкой из `design/icon/7ya/ios/AppIcon.appiconset`, workflow «iPhone» по образцу Персоналки. Проверка: сборка приходит в TestFlight, группа «Семья» |
+| [x] 1.2 | iPhone и TestFlight | `architecture` 8 | `iosApp` с иконкой из `design/icon/7ya/ios/AppIcon.appiconset`, workflow «iPhone» по образцу Персоналки. Проверка: сборка приходит в TestFlight, группа «Семья» |
 | [x] 1.3 | Ядро обмена | `architecture` 3 | Модели, HLC, журнал, области, слияние по полям, дробные позиции. Проверка: тесты «виртуальные телефоны» — 4 телефона, случайные правки, в конце одинаковые данные и только разрешённые области |
 | [x] 1.4 | База в телефоне | `architecture` 3 | Room 3: таблицы, журнал, очередь отправки, переходы схемы. Проверка: тесты базы на JVM и iOS |
 | [x] 1.5 | Сервер: каркас | `architecture` 6 | Ktor, PostgreSQL 16 + Flyway, `/health`, тесты сервера на настоящем PostgreSQL в Actions |
