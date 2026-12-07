@@ -11,6 +11,7 @@ import com.akenory.semsovet.data.net.SemsovetApi
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -140,4 +141,5 @@ internal fun serverClient(): HttpClient = HttpClient(Darwin) {
         connectTimeoutMillis = 15_000
         requestTimeoutMillis = 30_000
     }
+    install(WebSockets)
 }

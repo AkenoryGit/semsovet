@@ -33,12 +33,13 @@ class PhoneSync(private val store: LocalStore, private val server: SyncServer, p
         //    её область перечитывается с сервера, чтобы на телефоне не осталось того, чего нет у других.
         val rejectedScopes = mutableSetOf<Scope>()
         while (true) {
-            val batch = store.pending(SyncRules.PUSH_MAX)
-            if (batch.isEmpty()) break
+            val pending = store.pending(SyncRules.PUSH_MAX)
+            if (pending.isEmpty()) break
+            val batch = SyncRules.pushBatch(pending)
             val result = server.push(batch)
             result.rejected.forEach { (change, _) -> rejectedScopes += change.scope }
             store.sent(batch)
-            if (batch.size < SyncRules.PUSH_MAX) break
+            if (batch.size == pending.size && pending.size < SyncRules.PUSH_MAX) break
         }
 
         // 2. Выдача страницами: каждая страница ложится в базу вместе с номером выдачи.

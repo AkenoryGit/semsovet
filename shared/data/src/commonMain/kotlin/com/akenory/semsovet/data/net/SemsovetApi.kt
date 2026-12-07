@@ -23,21 +23,32 @@ import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.MemberChange
 import com.akenory.semsovet.core.wire.OwnerRequest
 import com.akenory.semsovet.core.wire.ProfileRequest
+import com.akenory.semsovet.core.wire.PullResponse
+import com.akenory.semsovet.core.wire.PushRequest
+import com.akenory.semsovet.core.wire.PushResponse
 import com.akenory.semsovet.core.wire.QrLoginRequest
 import com.akenory.semsovet.core.wire.RenameFamilyRequest
+import com.akenory.semsovet.core.wire.ScopeChanges
+import com.akenory.semsovet.core.wire.SyncPaths
 import com.akenory.semsovet.core.wire.VerifyRequest
+import com.akenory.semsovet.core.wire.WireChange
 import com.akenory.semsovet.core.wire.WireJson
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 
@@ -150,6 +161,47 @@ class SemsovetApi(
 
     /** `POST /auth/account/restore`: отменить удаление аккаунта. */
     suspend fun restoreAccount(token: String): FamilyState = send(HttpMethod.Post, "/auth/account/restore", token, FamilyState.serializer())
+
+    // ---------------------------------------------------------------- обмен (шаг 1.9а, server/README.md)
+
+    /** `POST /sync/push`: свои правки; что не принято — с причиной. */
+    suspend fun push(token: String, changes: List<WireChange>): PushResponse =
+        send(HttpMethod.Post, SyncPaths.PUSH, token, PushResponse.serializer(), body(PushRequest.serializer(), PushRequest(changes)))
+
+    /** `GET /sync/pull`: страница выдачи после номера [since]. */
+    suspend fun pull(token: String, since: Long, limit: Int): PullResponse =
+        send(HttpMethod.Get, "${SyncPaths.PULL}?since=$since&limit=$limit", token, PullResponse.serializer())
+
+    /** `GET /sync/scope`: область целиком — её только что открыли. */
+    suspend fun scope(token: String, scope: String): ScopeChanges =
+        send(HttpMethod.Get, "${SyncPaths.SCOPE}?scope=${scope.encodeURLParameter()}", token, ScopeChanges.serializer())
+
+    /**
+     * `WS /sync/live`, пока приложение открыто: [onNew] — сразу после подключения (пока сокета не было, могло
+     * прийти новое) и на каждое «есть новое». Возвращается, когда сокет закрылся; не подключился — [ApiError].
+     */
+    suspend fun live(token: String, onNew: () -> Unit) = network {
+        http.webSocket(request = {
+            url(liveUrl())
+            header(ClientInfo.HEADER, client.header())
+            bearerAuth(token)
+        }) {
+            onNew()
+            for (frame in incoming) {
+                if (frame is Frame.Text && frame.readText() == SyncPaths.NEW) onNew()
+            }
+        }
+    }
+
+    private fun liveUrl(): String {
+        val base = baseUrl.trimEnd('/')
+        val ws = when {
+            base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
+            base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
+            else -> base
+        }
+        return ws + SyncPaths.LIVE
+    }
 
     private fun <T> body(serializer: KSerializer<T>, value: T): String = WireJson.encodeToString(serializer, value)
 

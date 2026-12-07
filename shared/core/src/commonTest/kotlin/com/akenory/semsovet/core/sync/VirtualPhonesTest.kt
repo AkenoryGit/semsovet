@@ -196,6 +196,22 @@ class VirtualPhonesTest {
         assertEquals(listOf("99", "на Озоне дешевле"), sent.map { it.value })
     }
 
+    /** Отправка делится по размеру: записи сейфа до 64 КБ не собьют предел сервера в 4 МБ (шаг 1.9а). */
+    @Test
+    fun pushBatchKeepsUnderSizeLimit() {
+        val clock = HlcClock("a", { 1000 })
+        val small = List(600) { Change(Scope.Menu, "want", "w$it", "title", "Сырники", clock.tick()) }
+        assertEquals(SyncRules.PUSH_MAX, SyncRules.pushBatch(small).size)
+
+        val big = "я".repeat(SyncRules.VALUE_MAX)
+        val vault = List(50) { Change(Scope.vault("docs"), "vault_entry", "e$it", "payload", big, clock.tick()) }
+        val batch = SyncRules.pushBatch(vault)
+        assertEquals(10, batch.size)
+        assertEquals(vault.take(10), batch)
+        assertEquals(1, SyncRules.pushBatch(vault, maxBytes = 1).size, "хотя бы одна правка уходит всегда")
+        assertEquals(emptyList(), SyncRules.pushBatch(emptyList()))
+    }
+
     @Test
     fun pullSkipsHiddenButMovesCursor() {
         val access = family()

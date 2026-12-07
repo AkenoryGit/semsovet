@@ -38,6 +38,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Обмен и «есть новое» — пока окно на экране; свёрнуто — будит тихий пуш (шаг 1.9б).
+    override fun onStart() {
+        super.onStart()
+        (application as SemsovetApplication).syncer.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) (application as SemsovetApplication).syncer.stop()
+    }
+
     /** Приложение уже открыто (singleTask) — ссылка приходит сюда. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

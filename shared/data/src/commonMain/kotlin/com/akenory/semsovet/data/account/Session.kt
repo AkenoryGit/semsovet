@@ -12,6 +12,7 @@ import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.net.ApiError
 import com.akenory.semsovet.data.net.SemsovetApi
+import com.akenory.semsovet.data.sync.LocalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -162,6 +163,9 @@ class Session(
 
     /** Кто вошёл, если вошёл. */
     internal fun account(): Account? = (_state.value as? SessionState.SignedIn)?.account
+
+    /** Записи семьи на телефоне — для обмена (шаг 1.9а). */
+    internal suspend fun store(): LocalStore = data.store()
 
     /** Стереть данные семьи на телефоне, оставив вход: семью удалили или человек перешёл в другую. */
     internal suspend fun wipeData() = data.wipe()

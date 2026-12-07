@@ -4,9 +4,13 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.iosSession
+import com.akenory.semsovet.data.sync.Syncer
 import com.akenory.semsovet.ui.SemsovetApp
 import com.akenory.semsovet.ui.components.IncomingLinks
 import com.akenory.semsovet.ui.components.PhoneActions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
@@ -16,6 +20,12 @@ import platform.UIKit.popoverPresentationController
 
 /** Вход и данные телефона — одни на всё время жизни приложения (шаг 1.7а). */
 private val session: Session by lazy { iosSession() }
+
+/** Обмен с сервером (шаг 1.9а): пока приложение на экране — [appActive]. */
+private val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+
+/** Приложение на экране или свёрнуто (SwiftUI `scenePhase`): обмен и «есть новое» — только на экране. */
+fun appActive(active: Boolean) = if (active) syncer.start() else syncer.stop()
 
 /**
  * Всё приложение — те же экраны Compose, что на Android, на весь экран iPhone. Системной «Назад» на iPhone нет:

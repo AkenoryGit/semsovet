@@ -84,6 +84,24 @@ object SyncRules {
         return PullPage(picked, next, hasMore, access.visibleScopes(viewerId))
     }
 
+    /** Одна отправка, байт, не больше: сервер принимает до 4 МБ, запас — на JSON и кириллицу. */
+    const val PUSH_BYTES = 2 * 1024 * 1024
+
+    /**
+     * Сколько правок из начала очереди [pending] уйдёт одной отправкой: не больше [PUSH_MAX] и примерно
+     * [maxBytes] байт (знак — до 3 байт в JSON). Хотя бы одна — даже самая большая запись сейфа помещается.
+     */
+    fun pushBatch(pending: List<Change>, maxBytes: Int = PUSH_BYTES): List<Change> {
+        var bytes = 0L
+        var count = 0
+        for (change in pending.take(PUSH_MAX)) {
+            bytes += 3L * (change.value?.length ?: 0) + 256
+            if (count > 0 && bytes > maxBytes) break
+            count++
+        }
+        return pending.take(count)
+    }
+
     /**
      * Очередь отправки телефона: из нескольких правок одного поля уходит последняя, по порядку меток.
      * Так сто нажатий «+1» без сети уходят одной правкой.

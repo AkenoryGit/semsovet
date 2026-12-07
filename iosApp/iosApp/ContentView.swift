@@ -17,13 +17,17 @@ struct ComposeView: UIViewControllerRepresentable {
 
 /// Экраны — на весь экран, под полосой состояния и полоской жестов: отступы считает оболочка Compose.
 /// Ссылка semsovet://i/<код> со страницы приглашения (шаг 1.8б) уходит в Kotlin — приложение разберёт её само.
+/// Обмен с сервером (шаг 1.9а) — пока приложение на экране: `scenePhase` включает и выключает его в Kotlin.
 struct ContentView: View {
     private let scanner = QrCamera()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ComposeView(scanner: scanner)
             .ignoresSafeArea(.all)
             .onOpenURL { url in MainViewControllerKt.openLink(url: url.absoluteString) }
+            .onAppear { MainViewControllerKt.appActive(active: true) }
+            .onChange(of: scenePhase) { phase in MainViewControllerKt.appActive(active: phase == .active) }
     }
 }
 

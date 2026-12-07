@@ -39,6 +39,8 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.content.negotiation)
+    // Сквозной тест «телефоны через сервер» (шаг 1.9а): база телефона, PhoneSync и Syncer — настоящие, на JVM.
+    testImplementation(project(":shared:data"))
 }
 
 // Списки служб (META-INF/services) в библиотеках совпадают по имени: у Flyway поддержка PostgreSQL — отдельной

@@ -14,8 +14,9 @@ import com.akenory.semsovet.data.db.SemsovetDatabase
 import com.akenory.semsovet.data.db.semsovetDatabase
 import com.akenory.semsovet.data.net.SemsovetApi
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.websocket.WebSockets
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -92,7 +93,7 @@ fun deviceName(): String {
 }
 
 /**
- * Вход на Android: клиент Ktor на HttpURLConnection, токен — под ключом Keystore, база — в папке приложения.
+ * Вход на Android: клиент Ktor на OkHttp, токен — под ключом Keystore, база — в папке приложения.
  * [versionName] — версия APK («0.1.42»), она уходит серверу в `X-Semsovet-Client`.
  */
 fun androidSession(context: Context, versionName: String): Session {
@@ -101,10 +102,14 @@ fun androidSession(context: Context, versionName: String): Session {
     return Session(api, KeystoreBox(context, "semsovet-account"), PhoneData(AndroidDatabaseFile(context)), deviceName())
 }
 
-/** Клиент Ktor для сервера: движок `ktor-client-android`, таймауты 15/30 с — как в Персоналке. */
-internal fun serverClient(): HttpClient = HttpClient(Android) {
+/**
+ * Клиент Ktor для сервера: движок OkHttp (шаг 1.9а: `ktor-client-android` не умеет WebSocket), таймауты 15/30 с —
+ * как в Персоналке; на сокет «есть новое» таймаут запроса не действует.
+ */
+internal fun serverClient(): HttpClient = HttpClient(OkHttp) {
     install(HttpTimeout) {
         connectTimeoutMillis = 15_000
         requestTimeoutMillis = 30_000
     }
+    install(WebSockets)
 }
