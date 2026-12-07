@@ -21,9 +21,12 @@ data class FamilyAccess(
 
     fun person(id: String): Person? = byId[id]
 
-    /** Видна ли область [scope] человеку [viewerId] — уходят ли её записи на его телефоны. */
+    /**
+     * Видна ли область [scope] человеку [viewerId] — уходят ли её записи на его телефоны. Вышедший из семьи
+     * не видит ничего, а его желания остаются видны семье (01-family п. 1.6).
+     */
     fun canSee(viewerId: String, scope: Scope): Boolean {
-        val viewer = byId[viewerId] ?: return false
+        val viewer = byId[viewerId]?.takeUnless { it.left } ?: return false
         return when (scope.kind) {
             ScopeKind.FAMILY -> true
             ScopeKind.WISH -> scope.target in byId
@@ -37,18 +40,20 @@ data class FamilyAccess(
     /**
      * Может ли человек [writerId] писать в область [scope]. Писать можно только туда, что видно; список желаний
      * правит сам человек, а список ребёнка и профиля без телефона — ещё и взрослые (02-gifts п. 2.1–2.2).
+     * Список вышедшего никто не правит: он остаётся семье как был.
      */
     fun canWrite(writerId: String, scope: Scope): Boolean {
         if (!canSee(writerId, scope)) return false
         if (scope.kind != ScopeKind.WISH) return true
         val writer = byId.getValue(writerId)
         val owner = byId.getValue(scope.target!!)
+        if (owner.left) return false
         return writer.id == owner.id || writer.role == Role.ADULT && (owner.role == Role.CHILD || !owner.hasApp)
     }
 
     /** Все области семьи, которые видны человеку: их телефон должен держать целиком. */
     fun visibleScopes(viewerId: String): Set<Scope> {
-        if (viewerId !in byId) return emptySet()
+        if (byId[viewerId]?.left != false) return emptySet()
         val all = buildList {
             add(Scope.Family)
             add(Scope.Menu)
@@ -62,6 +67,6 @@ data class FamilyAccess(
     companion object {
         /** Участники нового списка покупок по умолчанию: все, кроме родственников (architecture.md п. 3.2). */
         fun defaultShopMembers(people: List<Person>): Set<String> =
-            people.filter { it.role != Role.RELATIVE }.mapTo(mutableSetOf()) { it.id }
+            people.filter { it.role != Role.RELATIVE && !it.left }.mapTo(mutableSetOf()) { it.id }
     }
 }

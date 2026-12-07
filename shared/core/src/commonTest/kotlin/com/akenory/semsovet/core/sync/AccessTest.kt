@@ -63,6 +63,19 @@ class AccessTest {
         assertFalse(access.canWrite("tema", Scope.wish("pasha")))
     }
 
+    /** Вышедшая Аня (01-family п. 1.6): сама ничего не видит, её список виден семье, но не правится. */
+    @Test
+    fun leftPersonKeepsWishesButSeesNothing() {
+        val people = demoPeople.map { if (it.id == "anya") it.copy(hasApp = false, left = true) else it }
+        val left = FamilyAccess(people, shopLists = mapOf("home" to FamilyAccess.defaultShopMembers(people)))
+        assertTrue(left.visibleScopes("anya").isEmpty())
+        assertFalse(left.canSee("anya", Scope.Family))
+        assertTrue(left.canSee("pasha", Scope.wish("anya")))
+        assertFalse(left.canWrite("anya", Scope.wish("anya")))
+        assertFalse(left.canWrite("pasha", Scope.wish("anya")), "список вышедшего остаётся как был")
+        assertFalse("anya" in FamilyAccess.defaultShopMembers(people))
+    }
+
     @Test
     fun strangerSeesNothing() {
         assertTrue(access.visibleScopes("stranger").isEmpty())

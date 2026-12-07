@@ -43,6 +43,31 @@ object Errors {
     fun wrongCode(left: Int) = ApiException(HttpStatusCode.BadRequest, ErrorCodes.WRONG_CODE, "Неверный код. Осталось попыток: $left")
     fun codeExpired() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.CODE_EXPIRED, "Код устарел — запросите новый")
     fun deviceNotFound() = ApiException(HttpStatusCode.NotFound, ErrorCodes.DEVICE_NOT_FOUND, "Этот телефон уже вышел")
+
+    // Семья (шаг 1.8)
+    fun noFamily() = ApiException(HttpStatusCode.NotFound, ErrorCodes.NO_FAMILY, "Вы пока не в семье")
+    fun alreadyInFamily(name: String) = ApiException(
+        HttpStatusCode.Conflict, ErrorCodes.ALREADY_IN_FAMILY,
+        "Вы уже в семье «$name». Чтобы перейти в другую, сначала выйдите из неё",
+    )
+    fun alreadyHere() = ApiException(HttpStatusCode.Conflict, ErrorCodes.ALREADY_IN_FAMILY, "Вы уже в этой семье")
+    fun inviteNotFound() = ApiException(
+        HttpStatusCode.NotFound, ErrorCodes.INVITE_NOT_FOUND,
+        "Приглашение не действует: оно устарело, уже принято или отменено. Попросите новое",
+    )
+    fun qrNotFound() = ApiException(
+        HttpStatusCode.NotFound, ErrorCodes.INVITE_NOT_FOUND,
+        "Код не действует: он живёт 10 минут и подходит один раз. Попросите показать новый",
+    )
+    fun emailNeeded() = ApiException(
+        HttpStatusCode.BadRequest, ErrorCodes.EMAIL_NEEDED,
+        "Это приглашение принимают после входа по почте: войдите и откройте его снова",
+    )
+    fun memberNotFound() = ApiException(HttpStatusCode.NotFound, ErrorCodes.MEMBER_NOT_FOUND, "Этого человека нет в семье")
+    fun forbidden(message: String) = ApiException(HttpStatusCode.Forbidden, ErrorCodes.FORBIDDEN, message)
+    fun invalidName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите имя — до 40 знаков")
+    fun invalidFamilyName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите название семьи — до 60 знаков")
+    fun limit(message: String) = ApiException(HttpStatusCode.Conflict, ErrorCodes.LIMIT, message)
 }
 
 /**

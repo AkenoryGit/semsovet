@@ -1,5 +1,6 @@
 package com.akenory.semsovet.server
 
+import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.wire.AppVersion
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.core.wire.WireJson
@@ -14,6 +15,8 @@ import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 import org.slf4j.LoggerFactory
 
@@ -31,13 +34,15 @@ class Services(
 ) {
     val logins = Logins()
     val accounts = Accounts()
+    val families = Families(accounts)
 }
 
 /** Всё приложение сервера: подключается и в службе, и в тестах (`testApplication`). */
 fun Application.semsovet(services: Services, version: String = serverVersion) {
     install(CallLogging) {
-        // В журнал службы — только код ответа, метод и путь: без тел запросов, почты и данных семьи.
-        format { call -> "${call.response.status()}: ${call.request.local.method.value} ${call.request.local.uri.substringBefore('?')}" }
+        // В журнал службы — только код ответа, метод и путь: без тел запросов, почты, данных семьи и кодов
+        // приглашений (они бывают в пути: /i/<код>, /invites/<код>).
+        format { call -> "${call.response.status()}: ${call.request.local.method.value} ${logPath(call.request.local.uri)}" }
     }
     // HEAD — тот же ответ, что GET, без тела: UptimeRobot проверяет /health запросом HEAD (без этого — 405).
     install(AutoHeadResponse)
@@ -49,8 +54,14 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
     routing {
         health(version, services.database)
         auth(services)
+        family(services)
+        pages()
     }
 }
+
+/** Путь для журнала: без запроса после «?» и с «…» вместо кодов приглашений и входа. */
+fun logPath(uri: String): String =
+    uri.substringBefore('?').split('/').joinToString("/") { if (Links.isCode(it.lowercase())) "…" else it }
 
 /** То же без почты и пределов версий — для тестов, которым вход не нужен. */
 fun Application.semsovet(database: Database, version: String = serverVersion) = semsovet(Services(database), version)
@@ -80,6 +91,16 @@ fun main() {
     }
     log.info("Схема базы — версия ${database.schemaVersion}")
     val services = Services(database, config.mailer(), config.minVersions)
+    // Чистка — при запуске и раз в час: аккаунты, чьё удаление подошло (01-family п. 1.6), устаревшие приглашения
+    // и QR-коды. Отдельный поток: запросы она не задерживает.
+    Executors.newSingleThreadScheduledExecutor { Thread(it, "semsovet-purge").apply { isDaemon = true } }.scheduleWithFixedDelay({
+        try {
+            val deleted = services.families.purge(database)
+            if (deleted > 0) log.info("Чистка: удалено аккаунтов: $deleted")
+        } catch (e: Exception) {
+            log.error("Чистка не удалась", e)
+        }
+    }, 0, 1, TimeUnit.HOURS)
     embeddedServer(Netty, port = config.port, host = config.host) {
         semsovet(services)
     }.start(wait = true)

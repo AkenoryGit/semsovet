@@ -1,5 +1,6 @@
 package com.akenory.semsovet.core.wire
 
+import com.akenory.semsovet.core.family.Role
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -47,6 +48,24 @@ class WireTest {
         val list = WireJson.encodeToString(DeviceList.serializer(), DeviceList(listOf(device)))
         assertTrue("\"platform\":\"ios\"" in list, list)
         assertEquals(device, WireJson.decodeFromString(DeviceList.serializer(), list).devices.single())
+    }
+
+    @Test
+    fun familyJson() {
+        val state = FamilyState(
+            account = Account("p1", "pasha@example.com", "Паша"),
+            family = FamilyInfo(
+                id = "f1", name = "Семья Ивановых", ownerId = "p1", version = 3,
+                members = listOf(MemberInfo("p1", "Паша", Role.ADULT, hasApp = true, joinedAt = 1), MemberInfo("t1", "Тёма", Role.CHILD, hasApp = false, joinedAt = 2)),
+                invites = listOf(PendingInvite(5, Role.RELATIVE, "p1", 1_700_000_000_000)),
+            ),
+        )
+        val text = WireJson.encodeToString(FamilyState.serializer(), state)
+        assertTrue("\"role\":\"relative\"" in text && "\"role\":\"child\"" in text, text)
+        assertTrue("notice" !in text && "deleteAt" !in text, "пустое не пишется: $text")
+        assertEquals(state, WireJson.decodeFromString(FamilyState.serializer(), text))
+        // Старый ответ /auth/me без deleteAt читается.
+        assertNull(WireJson.decodeFromString(Account.serializer(), """{"personId":"p1","email":null,"name":""}""").deleteAt)
     }
 
     @Test

@@ -150,12 +150,17 @@ class Accounts {
         // Два входа нового человека разом не заводят двух людей: второй найдёт первого.
         c.update("INSERT INTO person (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", Ids.newId(), email)
         val person = c.queryOne("SELECT id FROM person WHERE email = ?", email) { it.getString(1) }!!
+        return newDevice(c, person, client, deviceName)
+    }
+
+    /** Новый телефон человека [personId] со своим токеном: вход по почте, по QR-коду или по приглашению ребёнка. */
+    fun newDevice(c: Connection, personId: String, client: ClientInfo, deviceName: String): LoginResponse {
         val token = Tokens.new()
         c.update(
             "INSERT INTO device (person_id, token_hash, platform, name, app_version) VALUES (?, ?, ?, ?, ?)",
-            person, Tokens.hash(token), client.platform.wire, cleanDeviceName(deviceName, client.platform), client.version.toString(),
+            personId, Tokens.hash(token), client.platform.wire, cleanDeviceName(deviceName, client.platform), client.version.toString(),
         )
-        return LoginResponse(token, account(c, person) ?: throw Errors.unauthorized())
+        return LoginResponse(token, account(c, personId) ?: throw Errors.unauthorized())
     }
 
     /**
@@ -175,7 +180,9 @@ class Accounts {
     }
 
     fun account(c: Connection, personId: String): Account? =
-        c.queryOne("SELECT id, email, name FROM person WHERE id = ?", personId) { Account(it.getString(1), it.getString(2), it.getString(3)) }
+        c.queryOne("SELECT id, email, name, delete_at FROM person WHERE id = ?", personId) {
+            Account(it.getString(1), it.getString(2), it.getString(3), it.getObject(4, OffsetDateTime::class.java)?.millis())
+        }
 
     /** «Мои телефоны»: этот — первым, остальные — кто недавно был на связи. */
     fun devices(c: Connection, personId: String, current: Long): List<DeviceInfo> =
@@ -187,8 +194,8 @@ class Accounts {
                 id = rs.getLong(1),
                 name = rs.getString(2),
                 platform = Platform.of(rs.getString(3)) ?: Platform.ANDROID,
-                signedInAt = rs.getObject(4, OffsetDateTime::class.java).toInstant().toEpochMilli(),
-                lastSeenAt = rs.getObject(5, OffsetDateTime::class.java).toInstant().toEpochMilli(),
+                signedInAt = rs.getObject(4, OffsetDateTime::class.java).millis(),
+                lastSeenAt = rs.getObject(5, OffsetDateTime::class.java).millis(),
                 current = rs.getLong(1) == current,
             )
         }
@@ -207,3 +214,6 @@ class Accounts {
         }
     }
 }
+
+/** Время из базы — миллисекунды от 1970 года (UTC), как в JSON обмена. */
+fun OffsetDateTime.millis(): Long = toInstant().toEpochMilli()
