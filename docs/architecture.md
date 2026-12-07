@@ -85,6 +85,14 @@ docs          — концепция, ТЗ по разделам, устройс
 - Данные для экранов — `LocalStore` (правки, записи, наблюдение за ними), обмен — `PhoneSync` поверх `SyncServer` (по сети — шаг 1.9). Таблицы экранам не видны: расчёты и сортировки — в `shared/core`.
 - Изменили таблицы — новая версия базы, переход в `SemsovetMigrations` и схема в `shared/data/schemas`. Тест открывает базу каждой прежней версии, сборка в Actions падает, если схема в репозитории не свежая.
 
+**Вход на телефоне** (`shared/data/.../account/`, шаг 1.7а):
+
+- `Session` — состояние «не вошёл · вошёл · обновите Семсовет»; экраны смотрят только на него. Ответы сервера — `Outcome`: успех или ошибка с кодом, текстом сервера как есть и `retryAfter`.
+- Запросы — `SemsovetApi` на Ktor Client (движки Android и Darwin), JSON — тот же `WireJson` из `core/wire`, руками, без плагина `ContentNegotiation`. Каждый запрос несёт `X-Semsovet-Client`: Android — `android/0.1.<номер сборки>` (`versionName`), iPhone — `ios/0.1.<номер сборки>` (`CFBundleShortVersionString` даёт 0.1, `CFBundleVersion` — номер), поэтому `SEMSOVET_MIN_IOS` растёт так же, как Android. Нет сети — ошибка `offline` с понятным текстом; ответ не JSON — «Сервер не отвечает».
+- Токен и аккаунт — в `SecretBox`: Android Keystore (AES-GCM, ключ `semsovet-account`) и Связка ключей iPhone (`AfterFirstUnlockThisDeviceOnly`), как в Персоналке. Имя телефона — модель («Samsung SM-F976B», «iPhone · iOS 26.1»).
+- База телефона открывается с первым входом (`PhoneData`), до входа её нет. **Перед входом, при «Выйти» и на любой 401 база стирается целиком** (файлы базы, журнала и `-wal`), токен и аккаунт — тоже: на телефон, где вошёл другой человек, не попадёт ничего от прежнего (тайна подарков), потерянный телефон стирает данные, как только выйдет на связь. 426 — экран «Обновите Семсовет» с кнопкой «Проверить снова».
+- При запуске — `/auth/me`: нет сети — остаётся вошедшим, данные на месте. Тесты — `SessionTest` и экранные тесты на JVM против `FakeServer` (`shared/data/src/fakeServer`), который повторяет `/auth/*` сервера.
+
 ### 3.4 Живые обновления
 
 - Приложение открыто — WebSocket `/sync/live` присылает «есть новое», телефон забирает изменения. Нужно для покупок в магазине вдвоём.
@@ -175,7 +183,7 @@ docs          — концепция, ТЗ по разделам, устройс
 ## 8. Выпуск
 
 - **Android:** APK из `main` — в релизе GitHub «Последняя сборка» (`latest-build/semsovet.apk`), ставится поверх прежнего. APK из ветки шага — в релизе «Проверочная сборка» (`branch-build/semsovet.apk`): автор проверяет шаг на телефоне до слияния в `main`. Подпись — свой ключ из секретов GitHub (`SIGNING_KEYSTORE_B64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`); пока их нет — открытый отладочный ключ из репозитория, как в Персоналке (шаг 1.1). **Решение автора 06.12.2026:** пока приложение только для семьи, остаётся общий ключ; свой — если приложение пойдёт дальше семьи. Смена ключа требует один раз удалить приложение на каждом телефоне, данные возвращаются с сервера после входа. Свой ключ: `keytool -genkeypair -v -keystore semsovet.jks -alias semsovet -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Semsovet"`, файл в base64 — в секрет `SIGNING_KEYSTORE_B64`, пароль — в `SIGNING_STORE_PASSWORD` и `SIGNING_KEY_PASSWORD`, `SIGNING_KEY_ALIAS` = `semsovet`. Приложение само находит новую сборку, как в Персоналке. Позже, по желанию, — RuStore или Google Play.
-- **iPhone:** TestFlight через тот же аккаунт разработчика и ключ App Store Connect, внутренняя группа «Семья». Сборка — на машине Mac в GitHub Actions, как у Персоналки (шаг 1.2, `iosApp/README.md`): workflow «iPhone» при каждом push с изменениями общего кода гоняет тесты `shared/core` и `shared/data` на симуляторе iPhone и собирает подписанный архив; из `main` или по кнопке Run workflow — выгружает сборку в TestFlight. Номер сборки — число коммитов, версия — `MARKETING_VERSION` в `iosApp/Configuration/Config.xcconfig`.
+- **iPhone:** TestFlight через тот же аккаунт разработчика и ключ App Store Connect, внутренняя группа «Семья». Сборка — на машине Mac в GitHub Actions, как у Персоналки (шаг 1.2, `iosApp/README.md`): workflow «iPhone» при каждом push с изменениями общего кода гоняет тесты `shared/core` и `shared/data` на симуляторе iPhone и собирает подписанный архив; из `main` или по кнопке Run workflow — выгружает сборку в TestFlight. Номер сборки — число коммитов, версия — `MARKETING_VERSION` в `iosApp/Configuration/Config.xcconfig`; серверу приложение называет себя `0.1.<номер сборки>`, как Android (шаг 1.7а).
 - **Отчёты о сбоях** — без данных, на свой сервер (`POST /crash`), как в Планово.
 
 ## 9. Конфиденциальность репозитория

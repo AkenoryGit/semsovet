@@ -19,19 +19,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.layout.Tab
-import com.akenory.semsovet.ui.SemsovetApp
+import com.akenory.semsovet.ui.Folded
+import com.akenory.semsovet.ui.TestPhone
+import com.akenory.semsovet.ui.Unfolded
+import com.akenory.semsovet.ui.showApp
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import kotlin.test.Test
-
-/** Сложенный Fold 8 и разложенный — размеры из ТЗ 06-home, п. 6.3. */
-private val Folded = 476.dp to 752.dp
-private val Unfolded = 932.dp to 704.dp
 
 @OptIn(ExperimentalTestApi::class)
 class AppShellTest {
     @Test
     fun foldedShowsTabsAtBottomAndOnePane() = runComposeUiTest {
-        setContent { Box(Modifier.requiredSize(Folded.first, Folded.second)) { SemsovetApp(darkTheme = false) } }
+        showApp(TestPhone())
 
         onNodeWithTag(TAB_BAR_TAG).assertExists()
         onNodeWithTag(RAIL_TAG).assertDoesNotExist()
@@ -41,7 +40,7 @@ class AppShellTest {
 
     @Test
     fun unfoldedShowsRailAndTwoPanes() = runComposeUiTest {
-        setContent { Box(Modifier.requiredSize(Unfolded.first, Unfolded.second)) { SemsovetApp(darkTheme = true) } }
+        showApp(TestPhone(), size = { Unfolded }, dark = true)
 
         onNodeWithTag(RAIL_TAG).assertExists()
         onNodeWithTag(TAB_BAR_TAG).assertDoesNotExist()
@@ -50,22 +49,13 @@ class AppShellTest {
 
     @Test
     fun tabsSwitch() = runComposeUiTest {
-        setContent { Box(Modifier.requiredSize(Folded.first, Folded.second)) { SemsovetApp(darkTheme = false) } }
+        showApp(TestPhone())
 
         onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
 
         onNodeWithTag(tabTag(Tab.GIFTS)).assertIsSelected()
         onNodeWithTag(tabTag(Tab.HOME)).assertIsNotSelected()
         onNodeWithText("Здесь будут подарки").assertExists()
-    }
-
-    @Test
-    fun moreShowsWindowSizeForFoldCheck() = runComposeUiTest {
-        setContent { Box(Modifier.requiredSize(Folded.first, Folded.second)) { SemsovetApp(darkTheme = false) } }
-
-        onNodeWithTag(tabTag(Tab.MORE)).performClick()
-
-        onNodeWithText("Окно: 476 × 752 dp").assertExists()
     }
 
     @Test

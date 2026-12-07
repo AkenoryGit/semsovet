@@ -32,6 +32,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.kotlinx.serialization.json)
+            // Даты по-русски («вт 22.12», «был на связи вчера», шаг 1.7а) — в поясе телефона.
+            api(libs.kotlinx.datetime)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

@@ -252,6 +252,12 @@ def main():
           '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
           f'    <color name="ic_launcher_background">{C["kumach"]}</color>\n</resources>\n')
 
+    # --- Знак в приложении (экран входа, «Обновите»): раскладка iPhone без фона, фон — кумачовый квадрат
+    # со скруглением в самом приложении. Копия — в shared/ui/src/commonMain/composeResources/drawable,
+    # сборка проверяет совпадение.
+    write(os.path.join(OUT, 'app', 'app_mark.xml'), vector_drawable(
+        [(ios['house'], C['paper']), (ios['star'], C['kumach']), (ios['letters'], C['graphite'])]))
+
     # --- iPhone: каталог AppIcon.appiconset (PNG рисует render.js)
     appicon = os.path.join(OUT, 'ios', 'AppIcon.appiconset')
     write(os.path.join(appicon, 'Contents.json'), json.dumps(IOS_CONTENTS, indent=2) + '\n')

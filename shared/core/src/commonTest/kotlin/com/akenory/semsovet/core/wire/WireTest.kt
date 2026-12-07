@@ -28,6 +28,17 @@ class WireTest {
     }
 
     @Test
+    fun iosVersionCarriesBuildNumber() {
+        // MARKETING_VERSION 0.1.0 не растёт — третье число берётся из номера сборки.
+        assertEquals("0.1.28", AppVersion.ios("0.1.0", "28").toString())
+        assertEquals("0.2.140", AppVersion.ios("0.2.0", "140").toString())
+        assertEquals("0.1.0", AppVersion.ios("0.1.0", null).toString())
+        assertEquals("0.1.0", AppVersion.ios("0.1.0", "abc").toString())
+        assertEquals("0.0.5", AppVersion.ios(null, "5").toString())
+        assertTrue(AppVersion.ios("0.1.0", "29") > AppVersion.ios("0.1.0", "28"))
+    }
+
+    @Test
     fun jsonBothWays() {
         val login = LoginResponse("ss1_abc", Account("p1", "pasha@example.com", ""))
         val text = WireJson.encodeToString(LoginResponse.serializer(), login)

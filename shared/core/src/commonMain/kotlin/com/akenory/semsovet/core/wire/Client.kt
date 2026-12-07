@@ -33,6 +33,17 @@ data class AppVersion(val major: Int, val minor: Int, val patch: Int) : Comparab
         fun parse(text: String): AppVersion? = PATTERN.matchEntire(text.trim())?.destructured?.let { (a, b, c) ->
             AppVersion(a.toInt(), b.toInt(), c.toInt())
         }
+
+        /**
+         * Версия iPhone для заголовка (шаг 1.7а): `MARKETING_VERSION` («0.1.0», CFBundleShortVersionString) от сборки
+         * к сборке не растёт, поэтому третье число — номер сборки (CFBundleVersion «28»): «0.1.28». Так
+         * `SEMSOVET_MIN_IOS` отсекает старые сборки TestFlight, как `SEMSOVET_MIN_ANDROID` — старые APK.
+         */
+        fun ios(shortVersion: String?, build: String?): AppVersion {
+            val base = shortVersion?.let(::parse) ?: ZERO
+            val number = build?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: return base
+            return AppVersion(base.major, base.minor, number)
+        }
     }
 }
 

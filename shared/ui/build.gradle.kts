@@ -52,6 +52,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":shared:core"))
+            // Вход и данные телефона (шаг 1.7а): экраны получают Session из слоя данных.
+            api(project(":shared:data"))
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.ui)
@@ -61,11 +63,16 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
-        // Тесты оболочки — на JVM: Compose там рисуется без Android.
-        jvmTest.dependencies {
-            implementation(libs.compose.ui.test)
-            implementation(composeDesktopNatives)
-            implementation(libs.kotlinx.coroutines.swing)
+        // Тесты экранов — на JVM: Compose там рисуется без Android. Сервер входа в памяти — тот же, что
+        // в тестах слоя данных (shared/data/src/fakeServer).
+        jvmTest {
+            kotlin.srcDir("../data/src/fakeServer/kotlin")
+            dependencies {
+                implementation(libs.compose.ui.test)
+                implementation(composeDesktopNatives)
+                implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.ktor.client.mock)
+            }
         }
     }
 }

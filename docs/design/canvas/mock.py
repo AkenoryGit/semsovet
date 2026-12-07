@@ -22,8 +22,8 @@ PASHA, ANYA, TEMA, NINA = PEOPLE['Синий'], PEOPLE['Малиновый'], PE
 # Иконка «7Я» (icon-1024.png), загружена на холст как картинка.
 ICON_LIGHT = '/_blob/fccca96f46268dee87f746af3c904f87'
 
-FW, FH = 476, 752      # Fold 8 сложенный, dp (оценка: 1248 × 1972 px / 2,625)
-UW, UH = 932, 704      # Fold 8 разложенный, dp (оценка: 2448 × 1848 px / 2,625)
+FW, FH = 444, 701      # Fold 8 сложенный, dp (измерено на телефоне автора, шаг 1.1)
+UW, UH = 870, 657      # Fold 8 разложенный, dp (измерено на телефоне автора, шаг 1.1)
 IW, IH = 390, 844      # iPhone
 UNB = 'font-family: Unbounded, sans-serif'
 BOARD_BG = '#E8DFCF'

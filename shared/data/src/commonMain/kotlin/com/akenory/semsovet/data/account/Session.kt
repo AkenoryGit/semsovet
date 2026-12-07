@@ -1,0 +1,183 @@
+package com.akenory.semsovet.data.account
+
+import com.akenory.semsovet.core.account.Emails
+import com.akenory.semsovet.core.account.LoginCodes
+import com.akenory.semsovet.core.account.LoginTexts
+import com.akenory.semsovet.core.wire.Account
+import com.akenory.semsovet.core.wire.DeviceInfo
+import com.akenory.semsovet.core.wire.ErrorCodes
+import com.akenory.semsovet.core.wire.WireJson
+import com.akenory.semsovet.data.db.PhoneData
+import com.akenory.semsovet.data.net.ApiError
+import com.akenory.semsovet.data.net.SemsovetApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Что показывает приложение: вход, свои экраны или «Обновите Семсовет». */
+sealed interface SessionState {
+    data object SignedOut : SessionState
+
+    data class SignedIn(val account: Account) : SessionState
+
+    /** Сервер не принимает эту версию (426): [message] — его текст, «Обновите Семсовет до версии 0.1.42 или новее». */
+    data class UpdateRequired(val message: String) : SessionState
+}
+
+/** Ответ действия: данные или ошибка с текстом для показа как есть. */
+sealed interface Outcome<out T> {
+    data class Ok<T>(val value: T) : Outcome<T>
+
+    /** [code] — `ErrorCodes`, [ApiError.OFFLINE] или [Session.FORM]; [retryAfter] — секунды до новой попытки. */
+    data class Failed(val code: String, val message: String, val retryAfter: Int? = null) : Outcome<Nothing>
+}
+
+/** Код ушёл на [email] (уже приведённую к ключу входа): следующий — через [resendSeconds], этот живёт [validMinutes]. */
+data class CodeRequested(val email: String, val resendSeconds: Int, val validMinutes: Int)
+
+/**
+ * Вход на этом телефоне (01-family п. 1.1, шаг 1.7а): почта → код из письма → токен в [box]. Токен и профиль
+ * вошедшего лежат в защищённом хранилище, данные семьи — в базе [data].
+ *
+ * Любой ответ сервера `unauthorized` (вышли с другого телефона из «Мои телефоны», токен не действует) стирает
+ * базу и токен и возвращает ко входу; `update_required` (426) показывает «Обновите Семсовет». Без связи телефон
+ * остаётся в том состоянии, в каком был: вошедший работает со своими данными.
+ *
+ * @param deviceName имя телефона для «Мои телефоны»: «Samsung SM-F976B», «iPhone · iOS 26.1».
+ */
+class Session(
+    private val api: SemsovetApi,
+    private val box: SecretBox,
+    private val data: PhoneData,
+    private val deviceName: String,
+) {
+    private val _state = MutableStateFlow(initial())
+
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    /** «Получить код»: письмо на [email]. Неверный адрес до сервера не уходит. */
+    suspend fun requestCode(email: String): Outcome<CodeRequested> {
+        val clean = Emails.normalize(email) ?: return Outcome.Failed(FORM, LoginTexts.EMAIL_WRONG)
+        return call { api.requestCode(clean).let { CodeRequested(clean, it.resendSeconds, it.validMinutes) } }
+    }
+
+    /**
+     * Шестая цифра введена: проверить [code]. Вошли — прежние данные телефона стираются (на нём мог быть
+     * другой человек, а у него свои тайны подарков), открывается чистая база, состояние — [SessionState.SignedIn].
+     */
+    suspend fun verify(email: String, code: String): Outcome<Account> {
+        val clean = Emails.normalize(email) ?: return Outcome.Failed(FORM, LoginTexts.EMAIL_WRONG)
+        val digits = LoginCodes.clean(code)
+        if (!LoginCodes.isComplete(digits)) return Outcome.Failed(FORM, "Введите все ${LoginCodes.LENGTH} цифр")
+        return call {
+            val login = api.verify(clean, digits, deviceName)
+            data.wipe()
+            box.write(TOKEN, login.token)
+            remember(login.account)
+            data.store()
+            _state.value = SessionState.SignedIn(login.account)
+            login.account
+        }
+    }
+
+    /**
+     * При запуске и возврате в приложение: действует ли вход, свежий профиль. Без токена — ко входу (с экрана
+     * «Обновите» тоже: следующий запрос снова спросит сервер).
+     */
+    suspend fun refresh(): Outcome<Unit> {
+        val token = box.read(TOKEN)
+        if (token == null) {
+            _state.value = SessionState.SignedOut
+            return Outcome.Ok(Unit)
+        }
+        return call {
+            val account = api.me(token)
+            remember(account)
+            _state.value = SessionState.SignedIn(account)
+        }
+    }
+
+    /** «Мои телефоны»: этот — первым. */
+    suspend fun devices(): Outcome<List<DeviceInfo>> = signedIn { token -> api.devices(token).devices }
+
+    /**
+     * «Выйти на этом телефоне» в «Мои телефоны»: свой — обычный [logout], другой — сервер забывает его токен, и
+     * тот телефон сотрёт свои данные, как только выйдет на связь. Уже вышел — тоже удача.
+     */
+    suspend fun signOutDevice(device: DeviceInfo): Outcome<Unit> {
+        if (device.current) return logout()
+        val done = signedIn { token -> api.signOutDevice(token, device.id) }
+        return if (done is Outcome.Failed && done.code == ErrorCodes.DEVICE_NOT_FOUND) Outcome.Ok(Unit) else done.map { }
+    }
+
+    /**
+     * «Выйти»: сервер забывает токен, если ответит; телефон стирает базу и токен в любом случае — без связи
+     * токен на сервере остаётся, его выводят из «Мои телефоны» другого телефона.
+     */
+    suspend fun logout(): Outcome<Unit> {
+        val token = box.read(TOKEN)
+        if (token != null) {
+            try {
+                api.logout(token)
+            } catch (e: ApiError) {
+                // Без связи или токен уже не действует — выходим всё равно.
+            }
+        }
+        signOut()
+        return Outcome.Ok(Unit)
+    }
+
+    private suspend fun <T> signedIn(block: suspend (String) -> T): Outcome<T> {
+        val token = box.read(TOKEN) ?: run {
+            signOut()
+            return Outcome.Failed(ErrorCodes.UNAUTHORIZED, "Войдите заново")
+        }
+        return call { block(token) }
+    }
+
+    /** Запрос к серверу: ошибки — в [Outcome.Failed], 401 — выход со стиранием, 426 — «Обновите Семсовет». */
+    private suspend fun <T> call(block: suspend () -> T): Outcome<T> = try {
+        Outcome.Ok(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiError) {
+        when (e.code) {
+            ErrorCodes.UNAUTHORIZED -> signOut()
+            ErrorCodes.UPDATE_REQUIRED -> _state.value = SessionState.UpdateRequired(e.message)
+        }
+        Outcome.Failed(e.code, e.message, e.retryAfter)
+    }
+
+    /** Стереть всё этого входа: базу семьи, токен, профиль — и показать вход. */
+    private suspend fun signOut() {
+        data.wipe()
+        box.write(TOKEN, null)
+        box.write(ACCOUNT, null)
+        _state.value = SessionState.SignedOut
+    }
+
+    private fun remember(account: Account) = box.write(ACCOUNT, WireJson.encodeToString(Account.serializer(), account))
+
+    /** При запуске: есть токен — вошли (профиль из хранилища, без сети); нет — вход. */
+    private fun initial(): SessionState {
+        if (box.read(TOKEN) == null) return SessionState.SignedOut
+        val account = box.read(ACCOUNT)?.let { runCatching { WireJson.decodeFromString(Account.serializer(), it) }.getOrNull() }
+        return if (account != null) SessionState.SignedIn(account) else SessionState.SignedOut
+    }
+
+    companion object {
+        /** Ключи в [SecretBox]. */
+        const val TOKEN = "token"
+        const val ACCOUNT = "account"
+
+        /** Код ошибки формы — до сервера запрос не дошёл. */
+        const val FORM = "form"
+    }
+}
+
+/** Ok с другим значением; ошибка — та же. */
+inline fun <T, R> Outcome<T>.map(transform: (T) -> R): Outcome<R> = when (this) {
+    is Outcome.Ok -> Outcome.Ok(transform(value))
+    is Outcome.Failed -> this
+}

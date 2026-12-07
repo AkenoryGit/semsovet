@@ -8,8 +8,8 @@ from mock import *  # noqa: F401,F403
 from mock import ROOT, FW, FH, IW, IH, UW, UH, L, D, UNB, PASHA, TEMA, NINA, ANYA  # noqa: F401
 
 META = 'Шаг 0.4 · 06.12.2026'
-SIZES = {'Login04.dc.html': (2528, 2199), 'Family04.dc.html': (3224, 2015),
-         'Home04.dc.html': (2176, 1405), 'Unfold04.dc.html': (2040, 2689)}
+SIZES = {'Login04.dc.html': (2432, 2199), 'Family04.dc.html': (3032, 1913),
+         'Home04.dc.html': (2048, 1405), 'Unfold04.dc.html': (1916, 2548)}
 
 
 # ================================================================== экраны: вход
@@ -270,7 +270,7 @@ def u_home(P):
 
 
 def u_family(P):
-    left = (f'<div style="position: relative; width: 380px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column">'
+    left = (f'<div style="position: relative; width: 391px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column">'
             f'{top_bar(P, "Семья", lead=None)}<div style="flex-grow: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px">{family_body(P, "Тёма")}</div>'
             f'<div style="position: absolute; right: 16px; bottom: 16px">{main_button(P, "Пригласить", "userplus")}</div></div>')
     right = (f'<div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">'
@@ -330,13 +330,13 @@ B_UNFOLD = [
 
 BOARDS = {
     'Login04.dc.html': ('Семсовет: вход', 'Вход и новая семья',
-                        'Почта и код из письма, без пароля. Новая семья — два поля. На iPhone вход такой же. Ребёнок входит по QR-коду с телефона взрослого. Сложенный Fold 8 — около 476 × 752 dp, iPhone — 390 × 844.', B_LOGIN),
+                        'Почта и код из письма, без пароля. Новая семья — два поля. На iPhone вход такой же. Ребёнок входит по QR-коду с телефона взрослого. Сложенный Fold 8 — 444 × 701 dp, iPhone — 390 × 844.', B_LOGIN),
     'Family04.dc.html': ('Семсовет: семья', 'Семья, приглашения, профиль',
                          'Кто в семье и с какой ролью, приглашение ссылкой или QR-кодом, профиль с размерами и вход ребёнка по QR. Тёма пока без своего телефона — его профиль ведут взрослые.', B_FAMILY),
     'Home04.dc.html': ('Семсовет: Главная', 'Главная «Сегодня»',
                        'От двух до пяти карточек — и только если есть что показать. Главной красной кнопки здесь нет: у каждой карточки своё действие, не больше одного-двух.', B_HOME),
     'Unfold04.dc.html': ('Семсовет: разложенный Fold', 'Разложенный Fold 8',
-                         'Около 932 × 704 dp, экран 4 : 3 лежит «альбомом». От 600 dp — две панели, вкладки столбиком слева. Прокрутка и выбранный человек сохраняются при складывании.', B_UNFOLD),
+                         '870 × 657 dp, экран около 4 : 3 лежит «альбомом». От 600 dp — две панели, вкладки столбиком слева. Прокрутка и выбранный человек сохраняются при складывании.', B_UNFOLD),
 }
 
 if __name__ == '__main__':
