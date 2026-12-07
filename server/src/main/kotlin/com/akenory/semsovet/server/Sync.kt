@@ -103,7 +103,7 @@ class Live {
 const val SYNC_BODY_BYTES = 4L * 1024 * 1024
 
 fun Route.sync(s: Services) {
-    post(SyncPaths.PUSH) {
+    post(SyncPaths.PUSH_PATH) {
         val device = call.device(s)
         val request = call.receive<PushRequest>()
         if (request.changes.size > SyncRules.PUSH_MAX) throw Errors.badRequest("Не больше ${SyncRules.PUSH_MAX} правок за раз")
@@ -113,14 +113,14 @@ fun Route.sync(s: Services) {
         call.respond(pushed.response)
     }
 
-    get(SyncPaths.PULL) {
+    get(SyncPaths.PULL_PATH) {
         val device = call.device(s)
         val since = call.request.queryParameters["since"]?.toLongOrNull()?.coerceAtLeast(0) ?: 0
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, SyncRules.PULL_MAX) ?: SyncRules.PULL_MAX
         call.respond(s.database.tx { s.sync.pull(it, device.personId, since, limit) })
     }
 
-    get(SyncPaths.SCOPE) {
+    get(SyncPaths.SCOPE_PATH) {
         val device = call.device(s)
         val scope = call.request.queryParameters["scope"]?.let(Scope::parse) ?: throw Errors.badRequest("Не та область")
         call.respond(s.database.tx { s.sync.scope(it, device.personId, scope) })
@@ -128,7 +128,7 @@ fun Route.sync(s: Services) {
 
     // Пока приложение открыто: «new», как только в семье есть новое. Вход — те же заголовки, что у запросов;
     // не пустили — сокет закрывается с кодом ошибки в причине, а телефон узнает подробности обычным запросом.
-    webSocket(SyncPaths.LIVE) {
+    webSocket(SyncPaths.LIVE_PATH) {
         val device = try {
             call.device(s)
         } catch (e: ApiException) {
@@ -140,7 +140,7 @@ fun Route.sync(s: Services) {
             close(CloseReason(CloseReason.Codes.NORMAL, ErrorCodes.NO_FAMILY))
             return@webSocket
         }
-        val sender = launch { s.live.of(family, device.deviceId, device.personId).collect { send(Frame.Text(SyncPaths.NEW)) } }
+        val sender = launch { s.live.of(family, device.deviceId, device.personId).collect { send(Frame.Text(SyncPaths.NEW_SIGNAL)) } }
         try {
             for (frame in incoming) {
                 // Телефон ничего не присылает; пинги отвечает сам Ktor.

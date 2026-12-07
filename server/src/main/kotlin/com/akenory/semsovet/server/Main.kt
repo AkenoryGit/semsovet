@@ -53,7 +53,7 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
     install(AutoHeadResponse)
     install(ContentNegotiation) { json(WireJson) }
     // Запросы входа и семьи — несколько строк JSON; больше — ошибка, а не память службы. Отправке правок — свой предел.
-    install(RequestBodyLimit) { bodyLimit { if (it.request.path() == SyncPaths.PUSH) SYNC_BODY_BYTES else MAX_BODY_BYTES } }
+    install(RequestBodyLimit) { bodyLimit { if (it.request.path() == SyncPaths.PUSH_PATH) SYNC_BODY_BYTES else MAX_BODY_BYTES } }
     // «Есть новое» (шаг 1.9): пинг раз в 30 секунд держит сокет открытым через Caddy и мобильные сети.
     install(WebSockets) {
         pingPeriodMillis = 30_000

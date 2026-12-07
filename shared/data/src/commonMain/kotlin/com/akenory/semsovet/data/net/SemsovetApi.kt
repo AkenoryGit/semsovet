@@ -166,15 +166,15 @@ class SemsovetApi(
 
     /** `POST /sync/push`: свои правки; что не принято — с причиной. */
     suspend fun push(token: String, changes: List<WireChange>): PushResponse =
-        send(HttpMethod.Post, SyncPaths.PUSH, token, PushResponse.serializer(), body(PushRequest.serializer(), PushRequest(changes)))
+        send(HttpMethod.Post, SyncPaths.PUSH_PATH, token, PushResponse.serializer(), body(PushRequest.serializer(), PushRequest(changes)))
 
     /** `GET /sync/pull`: страница выдачи после номера [since]. */
     suspend fun pull(token: String, since: Long, limit: Int): PullResponse =
-        send(HttpMethod.Get, "${SyncPaths.PULL}?since=$since&limit=$limit", token, PullResponse.serializer())
+        send(HttpMethod.Get, "${SyncPaths.PULL_PATH}?since=$since&limit=$limit", token, PullResponse.serializer())
 
     /** `GET /sync/scope`: область целиком — её только что открыли. */
     suspend fun scope(token: String, scope: String): ScopeChanges =
-        send(HttpMethod.Get, "${SyncPaths.SCOPE}?scope=${scope.encodeURLParameter()}", token, ScopeChanges.serializer())
+        send(HttpMethod.Get, "${SyncPaths.SCOPE_PATH}?scope=${scope.encodeURLParameter()}", token, ScopeChanges.serializer())
 
     /**
      * `WS /sync/live`, пока приложение открыто: [onNew] — сразу после подключения (пока сокета не было, могло
@@ -188,7 +188,7 @@ class SemsovetApi(
         }) {
             onNew()
             for (frame in incoming) {
-                if (frame is Frame.Text && frame.readText() == SyncPaths.NEW) onNew()
+                if (frame is Frame.Text && frame.readText() == SyncPaths.NEW_SIGNAL) onNew()
             }
         }
     }
@@ -200,7 +200,7 @@ class SemsovetApi(
             base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
             else -> base
         }
-        return ws + SyncPaths.LIVE
+        return ws + SyncPaths.LIVE_PATH
     }
 
     private fun <T> body(serializer: KSerializer<T>, value: T): String = WireJson.encodeToString(serializer, value)

@@ -120,6 +120,10 @@ jobs:
             -authenticationKeyPath "${{ steps.key.outputs.path }}" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             archive 2>&1 | tee ios-log.txt | grep -E "error:|warning: .*(sign|profile)|\*\* ARCHIVE" || true
+          # Ошибка в заголовке Kotlin-фреймворка (имя совпало с макросом iOS и т. п.): показать саму строку.
+          grep -oE "/[^ :]+\.h:[0-9]+:" ios-log.txt | sort -u | head -5 | while IFS=: read -r file line _; do
+            echo "$file:$line:"; sed -n "$((line > 3 ? line - 3 : 1)),$((line + 1))p" "$file"
+          done || true
           grep -q "ARCHIVE SUCCEEDED" ios-log.txt
 
       - name: Выгрузка в TestFlight

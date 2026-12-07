@@ -105,10 +105,10 @@ class SyncTest {
         }
 
         suspend fun push(token: String, vararg changes: Change): PushResponse =
-            post(SyncPaths.PUSH, token, PushRequest(changes.map(WireChange::of))).ok()
+            post(SyncPaths.PUSH_PATH, token, PushRequest(changes.map(WireChange::of))).ok()
 
         suspend fun pull(token: String, since: Long = 0, limit: Int = SyncRules.PULL_MAX): PullResponse =
-            get("${SyncPaths.PULL}?since=$since&limit=$limit", token).ok()
+            get("${SyncPaths.PULL_PATH}?since=$since&limit=$limit", token).ok()
 
         /** Все страницы выдачи с нуля, как первый обмен телефона. */
         suspend fun pullAll(token: String, limit: Int = SyncRules.PULL_MAX): List<PullResponse> {
@@ -172,14 +172,14 @@ class SyncTest {
         val pasha = pullAll(demo.pasha.token)
         assertTrue(pasha.flatMap { it.changes }.none { it.scope == "gift:${demo.pashaId}" })
         assertFalse(pasha.last().visible.any { it == "gift:${demo.pashaId}" })
-        val backfill = get("${SyncPaths.SCOPE}?scope=gift:${demo.pashaId}", demo.pasha.token)
+        val backfill = get("${SyncPaths.SCOPE_PATH}?scope=gift:${demo.pashaId}", demo.pasha.token)
         assertEquals(HttpStatusCode.Forbidden, backfill.status)
         assertEquals(ErrorCodes.FORBIDDEN, backfill.body<ErrorBody>().code)
 
         // Остальные видят и голос, и тайную идею: и выдачей, и догрузкой.
         assertEquals(listOf(vote, idea).map(WireChange::of), received(demo.anya.token))
         assertEquals(listOf(vote, idea).map(WireChange::of), received(demo.nina.token))
-        val scope = get("${SyncPaths.SCOPE}?scope=gift:${demo.pashaId}", demo.anya.token).ok<ScopeChanges>()
+        val scope = get("${SyncPaths.SCOPE_PATH}?scope=gift:${demo.pashaId}", demo.anya.token).ok<ScopeChanges>()
         assertEquals(listOf(vote, idea).map(WireChange::of), scope.changes)
     }
 
@@ -213,7 +213,7 @@ class SyncTest {
             WireChange(nina.key, "wish", "w4", "title", "Варежки", hlc = "вчера"),
             WireChange("garden:1", "wish", "w5", "title", "Лейка", hlc = Hlc(now, 0, "nina").encode()),
         )
-        val response = post(SyncPaths.PUSH, demo.nina.token, PushRequest(changes)).ok<PushResponse>()
+        val response = post(SyncPaths.PUSH_PATH, demo.nina.token, PushRequest(changes)).ok<PushResponse>()
         assertEquals(1, response.accepted)
         assertEquals(
             listOf(Rejection.NO_ACCESS, Rejection.WRONG_SCOPE, Rejection.UNKNOWN_ENTITY, Rejection.BAD_FIELD, Rejection.CLOCK_AHEAD, Rejection.BAD_FIELD, Rejection.BAD_FIELD)
@@ -224,13 +224,13 @@ class SyncTest {
         assertEquals(listOf(changes[0]), received(demo.anya.token))
 
         val tooMany = (0..SyncRules.PUSH_MAX).map { WireChange.of(change(nina, "wish", "x$it", "title", "$it")) }
-        assertEquals(HttpStatusCode.BadRequest, post(SyncPaths.PUSH, demo.nina.token, PushRequest(tooMany)).status)
-        assertEquals(HttpStatusCode.Unauthorized, get(SyncPaths.PULL, null).status)
-        assertEquals(HttpStatusCode.BadRequest, get("${SyncPaths.SCOPE}?scope=garden", demo.anya.token).status)
+        assertEquals(HttpStatusCode.BadRequest, post(SyncPaths.PUSH_PATH, demo.nina.token, PushRequest(tooMany)).status)
+        assertEquals(HttpStatusCode.Unauthorized, get(SyncPaths.PULL_PATH, null).status)
+        assertEquals(HttpStatusCode.BadRequest, get("${SyncPaths.SCOPE_PATH}?scope=garden", demo.anya.token).status)
 
         // Не в семье: отправлять некуда, выдача пустая.
         val tema = signIn("tema@example.com")
-        assertEquals(ErrorCodes.NO_FAMILY, post(SyncPaths.PUSH, tema.token, PushRequest(changes.take(1))).body<ErrorBody>().code)
+        assertEquals(ErrorCodes.NO_FAMILY, post(SyncPaths.PUSH_PATH, tema.token, PushRequest(changes.take(1))).body<ErrorBody>().code)
         assertEquals(PullResponse(emptyList(), 0, hasMore = false, visible = emptyList()), pull(tema.token))
     }
 
@@ -253,14 +253,14 @@ class SyncTest {
     @Test
     fun openAppHearsAboutNewChanges() = sync {
         val demo = ivanovy()
-        http.webSocket(SyncPaths.LIVE, request = { by(demo.pasha.token) }) {
+        http.webSocket(SyncPaths.LIVE_PATH, request = { by(demo.pasha.token) }) {
             realTime { services.live.listeners.first { it == 1 } }
             push(demo.anya.token, change(Scope.wish(demo.anyaId), "wish", "w1", "title", "Книга"))
             val frame = realTime { incoming.receive() }
-            assertEquals(SyncPaths.NEW, (frame as Frame.Text).readText())
+            assertEquals(SyncPaths.NEW_SIGNAL, (frame as Frame.Text).readText())
         }
 
-        http.webSocket(SyncPaths.LIVE, request = { by("чужой") }) {
+        http.webSocket(SyncPaths.LIVE_PATH, request = { by("чужой") }) {
             val reason = realTime { closeReason.await() }
             assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, reason?.code)
             assertEquals(ErrorCodes.UNAUTHORIZED, reason?.message)

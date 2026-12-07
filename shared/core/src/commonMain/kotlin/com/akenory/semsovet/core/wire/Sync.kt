@@ -13,13 +13,13 @@ import kotlinx.serialization.Serializable
 
 /** Адреса обмена. */
 object SyncPaths {
-    const val PUSH = "/sync/push"
-    const val PULL = "/sync/pull"
-    const val SCOPE = "/sync/scope"
-    const val LIVE = "/sync/live"
+    const val PUSH_PATH = "/sync/push"
+    const val PULL_PATH = "/sync/pull"
+    const val SCOPE_PATH = "/sync/scope"
+    const val LIVE_PATH = "/sync/live"
 
     /** Сообщение `/sync/live`: «есть новое — заберите». Содержимого в нём нет. */
-    const val NEW = "new"
+    const val NEW_SIGNAL = "new"
 }
 
 /** Правка в пути: область и метка — строками, как в журнале (`gift:anya`, метка HLC). */
