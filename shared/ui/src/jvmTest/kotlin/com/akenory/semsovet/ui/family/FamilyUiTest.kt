@@ -12,12 +12,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.data.net.addMember
+import com.akenory.semsovet.data.net.childLoginLink
 import com.akenory.semsovet.data.net.familyFor
 import com.akenory.semsovet.data.net.inviteLink
 import com.akenory.semsovet.data.net.lastInviteLink
 import com.akenory.semsovet.ui.PASHA
 import com.akenory.semsovet.ui.TestPhone
+import com.akenory.semsovet.ui.components.QR_TAG
 import com.akenory.semsovet.ui.components.SHEET_TAG
 import com.akenory.semsovet.ui.more.FAMILY_ROW_TAG
 import com.akenory.semsovet.ui.shell.TAB_BAR_TAG
@@ -134,5 +137,90 @@ class FamilyUiTest {
         waitForText("Вышел из семьи")
         onNodeWithText("Удалить его данные").assertExists()
         assertTrue(anya.left)
+    }
+
+    @Test
+    fun childLoginShowsQrWithCountdown() = runComposeUiTest {
+        val phone = TestPhone()
+        val tema = phone.server.addMember(phone.home!!, "Тёма", Role.CHILD)
+        showApp(phone)
+        openFamily()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(memberTag(tema.id))).fetchSemanticsNodes().isNotEmpty() }
+
+        onNodeWithTag(memberTag(tema.id)).performClick()
+        onNodeWithText("Войти на его телефоне").performClick()
+
+        waitForText("Код действует ещё 10:00")
+        onNodeWithTag(QR_TAG).assertExists()
+        assertEquals(1, phone.server.invites.count { it.login && it.personId == tema.id })
+
+        mainClock.advanceTimeBy(10 * 60_000L + 2_000)
+        waitForText("Код устарел")
+        runOnIdle { assertTrue(phone.back.press()) }
+        onNodeWithText("Войти на его телефоне").assertExists()
+    }
+
+    @Test
+    fun childSignsInByScanningQr() = runComposeUiTest {
+        val phone = TestPhone(signedIn = false)
+        val family = phone.server.familyFor("anya@example.com", "Семья Ивановых", "Аня")
+        val tema = phone.server.addMember(family, "Тёма", Role.CHILD)
+        phone.actions.qr = phone.server.childLoginLink(family, tema, phone.server.people.getValue("anya@example.com"))
+        showApp(phone)
+        waitForText("Войти по QR-коду")
+
+        onNodeWithText("Войти по QR-коду").performClick()
+
+        waitForTabs()
+        assertEquals(tema.id, (phone.session.state.value as SessionState.SignedIn).account.personId)
+        assertTrue(tema.hasApp)
+    }
+
+    @Test
+    fun childInviteJoinsWithoutEmail() = runComposeUiTest {
+        val phone = TestPhone(signedIn = false)
+        val family = phone.server.familyFor("anya@example.com", "Семья Ивановых", "Аня")
+        val link = phone.server.inviteLink(family, Role.CHILD, phone.server.people.getValue("anya@example.com"))
+        showApp(phone)
+        waitForText("Войти по QR-коду")
+
+        // Открыли semsovet://i/<код> со страницы приглашения.
+        phone.links.open(link.replace("https://semsovet.planovo-app.ru/", "semsovet://"))
+        waitForText("Аня зовёт вас в «Семью Ивановых»")
+        onNodeWithTag(NAME_FIELD_TAG).performTextInput("Тёма")
+        inSheet("Войти в семью")
+
+        waitForTabs()
+        assertEquals(listOf("Аня", "Тёма"), phone.session.family.state.value!!.family!!.members.map { it.name })
+    }
+
+    @Test
+    fun adultInviteWaitsForEmailLogin() = runComposeUiTest {
+        val phone = TestPhone(signedIn = false)
+        val family = phone.server.familyFor("anya@example.com", "Семья Ивановых", "Аня")
+        phone.actions.qr = phone.server.inviteLink(family, Role.ADULT, phone.server.people.getValue("anya@example.com"))
+        showApp(phone)
+        waitForText("Войти по QR-коду")
+
+        onNodeWithText("Войти по QR-коду").performClick()
+        waitForText("Войдите по своей почте — после входа приглашение откроется само.")
+        inSheet("Понятно")
+        assertTrue(phone.links.link.value != null, "ссылка ждёт входа")
+    }
+
+    @Test
+    fun scannedInviteOpensJoinWhenNoFamily() = runComposeUiTest {
+        val phone = TestPhone(family = false)
+        val family = phone.server.familyFor("anya@example.com", "Семья Петровых", "Аня")
+        phone.actions.qr = phone.server.inviteLink(family, Role.ADULT, phone.server.people.getValue("anya@example.com"))
+        showApp(phone)
+        waitForText("Сканировать QR-код")
+
+        onNodeWithText("Сканировать QR-код").performClick()
+
+        waitForText("Аня зовёт вас в «Семью Петровых»")
+        onNodeWithTag(NAME_FIELD_TAG).performTextInput("Паша")
+        inSheet("Войти в семью")
+        waitForTabs()
     }
 }

@@ -138,3 +138,13 @@ fun ColumnScope.ConfirmSheet(title: String, text: String, confirm: String, onCon
         TextAction("Отмена", onClick = sheets::hide)
     }
 }
+
+/** Сообщение в шторке: заголовок, пояснение и «Понятно». */
+@Composable
+fun ColumnScope.InfoSheet(title: String, text: String) {
+    val sheets = LocalSheets.current
+    val colors = SemsovetTheme.colors
+    Text(title, style = SemsovetTheme.type.titleLarge, color = colors.ink)
+    Text(text, style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+    MainButton("Понятно", onClick = sheets::hide, modifier = Modifier.fillMaxWidth())
+}

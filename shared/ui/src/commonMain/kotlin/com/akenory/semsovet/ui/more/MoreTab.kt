@@ -32,7 +32,11 @@ import com.akenory.semsovet.ui.components.ListRow
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.RowIcon
 import com.akenory.semsovet.ui.components.TextAction
+import com.akenory.semsovet.ui.family.ChildLoginHolder
+import com.akenory.semsovet.ui.family.ChildLoginScreen
 import com.akenory.semsovet.ui.family.DEVICES
+import com.akenory.semsovet.ui.family.LOGIN
+import com.akenory.semsovet.ui.family.MEMBER
 import com.akenory.semsovet.ui.family.FamilyCalls
 import com.akenory.semsovet.ui.family.FamilyScreen
 import com.akenory.semsovet.ui.family.FamilySettingsScreen
@@ -49,13 +53,17 @@ const val FAMILY_ROW_TAG = "more-family"
 
 /**
  * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
- * «family» — «Семья», «family/devices», «family/settings», «family/member/<id>».
+ * «family» — «Семья», «family/devices», «family/settings», «family/member/<id>», «family/login/<id>».
  */
 object MoreRoutes {
     const val FAMILY = "family"
 
-    /** «Назад»: из экрана внутри «Семьи» — в «Семью», из «Семьи» — в список. */
-    fun up(route: String): String = if (route.contains('/')) FAMILY else ""
+    /** «Назад»: из «Входа» — к человеку, из экрана внутри «Семьи» — в «Семью», из «Семьи» — в список. */
+    fun up(route: String): String = when {
+        route.startsWith("$FAMILY/login/") -> "$FAMILY/member/" + route.removePrefix("$FAMILY/login/")
+        route.contains('/') -> FAMILY
+        else -> ""
+    }
 
     /** Экран внутри «Семьи»: «devices», «settings», «member/<id>» или "". */
     fun sub(route: String): String = route.substringAfter("$FAMILY/", "")
@@ -79,6 +87,7 @@ fun MoreTab(
 ) {
     val scope = rememberCoroutineScope()
     val devices = remember(session) { DevicesHolder(session, scope) }
+    val childLogin = remember(session) { ChildLoginHolder(session, scope) }
     val familyScroll = rememberScrollState()
     val state by session.family.state.collectAsState()
     val sub = MoreRoutes.sub(route)
@@ -92,14 +101,23 @@ fun MoreTab(
         when {
             sub == DEVICES -> DevicesScreen(devices, onBack, clock = clock, zone = zone)
             sub == SETTINGS -> FamilySettingsScreen(session, account, state, onBack)
-            sub.startsWith("member/") -> MemberScreen(session, account, state, sub.removePrefix("member/"), onBack, zone)
+            sub.startsWith(MEMBER) -> MemberScreen(
+                session,
+                account,
+                state,
+                sub.removePrefix(MEMBER),
+                onBack,
+                onOpen = { onRoute("${MoreRoutes.FAMILY}/$it") },
+                zone = zone,
+            )
+            sub.startsWith(LOGIN) -> ChildLoginScreen(childLogin, state, sub.removePrefix(LOGIN), onBack, clock)
         }
     }
 
     TwoPane(
         list = {
             when {
-                sub.isNotEmpty() && !wide -> Opened(onBack = { onRoute(MoreRoutes.FAMILY) })
+                sub.isNotEmpty() && !wide -> Opened(onBack = { onRoute(MoreRoutes.up(route)) })
                 inFamily -> FamilyScreen(
                     session,
                     account,
@@ -115,7 +133,8 @@ fun MoreTab(
         },
         detail = {
             if (sub.isNotEmpty()) {
-                Opened(onBack = null)
+                // Справа «Назад» есть только у «Входа»: он открывается из карточки человека.
+                Opened(onBack = if (sub.startsWith(LOGIN)) ({ onRoute(MoreRoutes.up(route)) }) else null)
             } else {
                 Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
                     Text(

@@ -30,6 +30,8 @@ import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.ui.components.BackHandlerFn
+import com.akenory.semsovet.ui.components.IncomingLinks
+import com.akenory.semsovet.ui.components.LocalLinks
 import com.akenory.semsovet.ui.components.LocalPhone
 import com.akenory.semsovet.ui.components.NoPhoneActions
 import com.akenory.semsovet.ui.components.PhoneActions
@@ -37,6 +39,7 @@ import com.akenory.semsovet.ui.components.NoBack
 import com.akenory.semsovet.ui.components.SheetHost
 import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
+import com.akenory.semsovet.ui.family.LinkOpener
 import com.akenory.semsovet.ui.family.NewFamilyScreen
 import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
@@ -61,7 +64,8 @@ import kotlin.time.Clock
  * @param backHandler системная «Назад» (на Android — `BackHandler`): с экрана кода — к почте, из «Мои телефоны» —
  *   в «Ещё», с вкладки, отличной от Главной, — на Главную; с Главной приложение закрывается.
  * @param clock часы телефона, миллисекунды UTC; [zone] — его пояс. Тесты подставляют свои.
- * @param phone «Поделиться» и «Скопировать» платформы.
+ * @param phone «Поделиться», «Скопировать» и камера платформы.
+ * @param links ссылки, открытые в приложении (`semsovet://`) или отсканированные.
  */
 @Composable
 fun SemsovetApp(
@@ -72,10 +76,13 @@ fun SemsovetApp(
     clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     zone: TimeZone = TimeZone.currentSystemDefault(),
     phone: PhoneActions = NoPhoneActions(),
+    links: IncomingLinks = IncomingLinks.shared,
 ) {
     SemsovetTheme(darkTheme) {
-        CompositionLocalProvider(LocalPhone provides phone) {
+        CompositionLocalProvider(LocalPhone provides phone, LocalLinks provides links) {
         SheetHost(backHandler) { back ->
+            // Отсканированный QR-код или ссылка semsovet:// — при любом экране (шаг 1.8б).
+            LinkOpener(session)
             val state by session.state.collectAsState()
             // При запуске: действует ли вход (вдруг с другого телефона из «Мои телефоны» вышли) и свежий профиль.
             LaunchedEffect(session) { session.refresh() }

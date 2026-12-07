@@ -259,9 +259,16 @@ private fun WideLogin(title: String, form: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** Почта, «Получить код», «Пароля нет — пришлём код из 6 цифр». */
+/**
+ * Почта, «Получить код», «Пароля нет — пришлём код из 6 цифр» и «Войти по QR-коду» (шаг 1.8б): одна камера и
+ * для кода ребёнка, и для приглашения, показанного с экрана другого телефона. Что отсканировали — разбирает
+ * `LinkOpener`.
+ */
 @Composable
 private fun EmailForm(email: String, onEmail: (String) -> Unit, error: String?, busy: Boolean, onSubmit: () -> Unit) {
+    val phone = LocalPhone.current
+    val links = LocalLinks.current
+    val sheets = LocalSheets.current
     EmailField(email, onEmail, onDone = onSubmit, error = error, tag = EMAIL_TAG)
     MainButton(if (busy) "Отправляем…" else "Получить код", onClick = onSubmit, modifier = Modifier.fillMaxWidth(), busy = busy)
     Text(
@@ -271,6 +278,11 @@ private fun EmailForm(email: String, onEmail: (String) -> Unit, error: String?, 
         color = SemsovetTheme.colors.inkMuted,
         textAlign = TextAlign.Center,
     )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextAction("Войти по QR-коду", onClick = {
+            phone.scanQr(onFound = links::open, onFail = { sheets.show { InfoSheet("Камера не открылась", it) } })
+        })
+    }
 }
 
 /** Экран кода (макет 2): письмо, 6 клеток, «Отправить снова через 0:42», «Изменить почту». */

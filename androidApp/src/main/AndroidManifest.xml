@@ -24,12 +24,26 @@
             android:name=".android.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- «Открыть в Семсовете» на странице приглашения (шаг 1.8б): semsovet://i/<код> и semsovet://q/<код>.
+                 singleTask — ссылка приходит в уже открытое приложение (onNewIntent), а не во второе окно. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="semsovet" />
+            </intent-filter>
         </activity>
+
+        <!-- Сканер QR-кодов Google Play services ставится вместе с приложением, а не при первом сканировании. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
     </application>
 
 </manifest>

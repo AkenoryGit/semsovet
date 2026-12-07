@@ -59,6 +59,8 @@ kotlin {
             api(libs.compose.ui)
             api(libs.compose.material3)
             implementation(libs.compose.components.resources)
+            // QR-код приглашения и входа без почты (шаг 1.8б).
+            implementation(libs.qrose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

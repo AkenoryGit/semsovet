@@ -326,3 +326,10 @@ fun FakeServer.inviteLink(family: FakeFamily, role: Role, by: FakeServer.Person)
 /** Семья человека с почтой [email], как её хранит телефон после ответа сервера (`Session.FAMILY`). */
 fun FakeServer.familyJson(email: String): String =
     com.akenory.semsovet.core.wire.WireJson.encodeToString(FamilyState.serializer(), stateOf(people.getValue(email)))
+
+/** QR-код входа без почты для [person] из [family]: ссылка, как её отдаёт `POST /family/members/{id}/login`. */
+fun FakeServer.childLoginLink(family: FakeFamily, person: FakeServer.Person, by: FakeServer.Person): String {
+    val code = newCode()
+    invites += FakeInvite(next++, code, family.id, person.role, by.id, now + FamilyRules.CHILD_LOGIN_MINUTES * 60_000L, person.id, login = true)
+    return Links.childLogin(code)
+}

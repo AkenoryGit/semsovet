@@ -64,4 +64,6 @@ android {
 dependencies {
     implementation(project(":shared:ui"))
     implementation(libs.androidx.activity.compose)
+    // «Войти по QR-коду» (шаг 1.8б): сканер Google Play services — без своей камеры и разрешения на неё.
+    implementation(libs.play.services.code.scanner)
 }

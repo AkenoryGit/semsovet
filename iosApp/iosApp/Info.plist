@@ -25,6 +25,21 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- «Открыть в Семсовете» на странице приглашения (шаг 1.8б): semsovet://i/<код> и semsovet://q/<код>. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.akenory.semsovet</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>semsovet</string>
+			</array>
+		</dict>
+	</array>
+	<!-- «Войти по QR-коду» и «Сканировать QR-код» (шаг 1.8б): камера VisionKit. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Камера нужна, чтобы отсканировать QR-код приглашения или входа в семью.</string>
 	<!-- Своего шифрования нет, только HTTPS: вопрос про экспорт шифрования в TestFlight не задаётся. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

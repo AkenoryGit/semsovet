@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import com.akenory.semsovet.ui.components.LocalPhone
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.OptionCard
+import com.akenory.semsovet.ui.components.QrImage
 import com.akenory.semsovet.ui.components.TextAction
 import com.akenory.semsovet.ui.components.TextInput
 import com.akenory.semsovet.ui.theme.Corners
@@ -126,13 +128,17 @@ fun ColumnScope.InviteSheet(session: Session, zone: TimeZone, profile: MemberInf
     }, modifier = Modifier.fillMaxWidth(), busy = call.busy)
 }
 
-/** «Приглашение готово»: ссылка с «Скопировать» и главное — «Поделиться ссылкой». QR-код — шаг 1.8б. */
+/**
+ * «Приглашение готово»: QR-код (его сканируют с экрана этого телефона, шаг 1.8б), ссылка с «Скопировать» и
+ * главное — «Поделиться ссылкой».
+ */
 @Composable
 private fun ColumnScope.InviteReady(created: InviteCreated, zone: TimeZone) {
     val colors = SemsovetTheme.colors
     val phone = LocalPhone.current
     var copied by remember { mutableStateOf(false) }
     SheetTitle(FamilyTexts.inviteTitle(created.role), "Одноразовое, действует ${FamilyTexts.until(created.expiresAt, zone)}")
+    QrImage(created.link, 176.dp, "QR-код приглашения", modifier = Modifier.align(Alignment.CenterHorizontally))
     Row(
         Modifier.fillMaxWidth().height(Sizes.field).clip(Corners.field).background(colors.sunken).padding(start = Spacing.l, end = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -165,15 +171,21 @@ private fun ColumnScope.InviteReady(created: InviteCreated, zone: TimeZone) {
 
 /**
  * «Вас пригласили?» на «Новой семье»: вставить ссылку (или сообщение с ней целиком) → куда зовут →
- * «Войти в семью». Имя — если ещё не назвались.
+ * «Войти в семью». Имя — если ещё не назвались. [initial] — ссылка уже есть (QR-код, `semsovet://`):
+ * сразу видно, куда зовут.
  */
 @Composable
-fun ColumnScope.JoinSheet(session: Session, needsName: Boolean) {
+fun ColumnScope.JoinSheet(session: Session, needsName: Boolean, initial: String? = null) {
     val sheets = LocalSheets.current
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(initial.orEmpty()) }
     var name by remember { mutableStateOf("") }
     var invitation by remember { mutableStateOf<Invitation?>(null) }
     val (call, run) = rememberCall()
+    if (initial != null) {
+        LaunchedEffect(initial) {
+            run({ session.family.preview(initial).also { if (it is Outcome.Ok) invitation = it.value } }, {})
+        }
+    }
     val found = invitation
     if (found == null) {
         SheetTitle("Ссылка-приглашение", "Вставьте ссылку из сообщения — можно всё сообщение целиком")
@@ -235,4 +247,19 @@ fun ColumnScope.RoleSheet(session: Session, member: MemberInfo) {
     }
     SheetError(call.error)
     MainButton("Сохранить", onClick = { run({ session.family.changeMember(member.id, role = role) }, sheets::hide) }, modifier = Modifier.fillMaxWidth(), busy = call.busy)
+}
+
+/**
+ * Приглашение ребёнка на телефоне без входа (шаг 1.8б): куда зовут, имя — и сразу в семье, без почты.
+ */
+@Composable
+fun ColumnScope.ChildInviteSheet(session: Session, invitation: Invitation) {
+    val sheets = LocalSheets.current
+    var name by remember { mutableStateOf(invitation.preview.personName.orEmpty()) }
+    val (call, run) = rememberCall()
+    SheetTitle(FamilyTexts.invitation(invitation.preview), "Почта не нужна: напишите имя — и вы в семье.")
+    if (invitation.preview.personName == null) TextInput("Как тебя зовут", name, { name = it }, placeholder = "Тёма", tag = NAME_FIELD_TAG)
+    SheetError(call.error)
+    MainButton("Войти в семью", onClick = { run({ session.inviteLogin(invitation.code, name) }, sheets::hide) }, modifier = Modifier.fillMaxWidth(), busy = call.busy)
+    TextAction("Отмена", onClick = sheets::hide, modifier = Modifier.align(Alignment.CenterHorizontally))
 }

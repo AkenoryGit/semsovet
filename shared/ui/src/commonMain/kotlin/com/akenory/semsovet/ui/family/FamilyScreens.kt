@@ -43,7 +43,10 @@ import com.akenory.semsovet.ui.components.ConfirmSheet
 import com.akenory.semsovet.ui.components.Group
 import com.akenory.semsovet.ui.components.IconTile
 import com.akenory.semsovet.ui.components.Icons
+import com.akenory.semsovet.ui.components.InfoSheet
 import com.akenory.semsovet.ui.components.ListRow
+import com.akenory.semsovet.ui.components.LocalLinks
+import com.akenory.semsovet.ui.components.LocalPhone
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.RowIcon
@@ -94,13 +97,15 @@ private fun ErrorLine(text: String?) {
 
 /**
  * «Новая семья» (01-family п. 1.2): после первого входа, если семьи нет. Своё имя и название — человек
- * становится владельцем. Кого пригласили — вставляет ссылку («Вас пригласили?»); камера — шаг 1.8б.
+ * становится владельцем. Кого пригласили — сканирует QR-код или вставляет ссылку («Вас пригласили?»).
  * [notice] — почему прежней семьи больше нет.
  */
 @Composable
 fun NewFamilyScreen(session: Session, account: Account, notice: String?) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
+    val phone = LocalPhone.current
+    val links = LocalLinks.current
     val scope = rememberCoroutineScope()
     val calls = remember { FamilyCalls(scope) }
     var name by rememberSaveable { mutableStateOf(account.name) }
@@ -128,14 +133,15 @@ fun NewFamilyScreen(session: Session, account: Account, notice: String?) {
                         IconTile(Icons.Link, size = 48.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Вас пригласили?", style = SemsovetTheme.type.titleMedium, color = colors.ink)
-                            Text("Вставьте ссылку из сообщения — и вы сразу в своей семье", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
+                            Text("Отсканируйте QR-код или вставьте ссылку из сообщения", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
                         }
                     }
-                    TextAction(
-                        "Вставить ссылку",
-                        onClick = { sheets.show { JoinSheet(session, needsName = account.name.isBlank()) } },
-                        modifier = Modifier.padding(start = 50.dp, top = Spacing.xs),
-                    )
+                    Row(Modifier.padding(start = 50.dp, top = Spacing.xs)) {
+                        TextAction("Сканировать QR-код", onClick = {
+                            phone.scanQr(onFound = links::open, onFail = { sheets.show { InfoSheet("Камера не открылась", it) } })
+                        })
+                        TextAction("Вставить ссылку", onClick = { sheets.show { JoinSheet(session, needsName = account.name.isBlank()) } })
+                    }
                 }
                 TextAction("Выйти", onClick = { scope.launch { session.logout() } }, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
@@ -187,8 +193,8 @@ fun FamilyScreen(
                             FamilyTexts.memberSubtitle(member, account.personId, family.ownerId, zone),
                             leading = { Avatar(member.name, index) },
                             modifier = Modifier.testTag(memberTag(member.id)),
-                            selected = selected == "member/${member.id}",
-                            onClick = { onOpen("member/${member.id}") },
+                            selected = selected == "$MEMBER${member.id}",
+                            onClick = { onOpen("$MEMBER${member.id}") },
                         )
                     }
                 }
@@ -211,8 +217,8 @@ fun FamilyScreen(
                                 member.name,
                                 "Желания остались у семьи",
                                 leading = { Avatar(member.name, index) },
-                                selected = selected == "member/${member.id}",
-                                onClick = { onOpen("member/${member.id}") },
+                                selected = selected == "$MEMBER${member.id}",
+                                onClick = { onOpen("$MEMBER${member.id}") },
                             )
                         }
                     }
@@ -253,13 +259,24 @@ fun FamilyScreen(
 
 const val DEVICES = "devices"
 const val SETTINGS = "settings"
+const val MEMBER = "member/"
+const val LOGIN = "login/"
 
 /**
  * Человек семьи: имя, роль, «Пригласить на этот профиль» (профиль без телефона), «Передать семью»,
- * «Удалить из семьи». Что нельзя по `FamilyRules` — не показывается. «Войти на его телефоне» — шаг 1.8б.
+ * «Удалить из семьи», «Войти на его телефоне» (QR-код без почты, шаг 1.8б). Что нельзя по `FamilyRules` — не
+ * показывается.
  */
 @Composable
-fun MemberScreen(session: Session, account: Account, state: FamilyState?, memberId: String, onBack: (() -> Unit)?, zone: TimeZone) {
+fun MemberScreen(
+    session: Session,
+    account: Account,
+    state: FamilyState?,
+    memberId: String,
+    onBack: (() -> Unit)?,
+    onOpen: (String) -> Unit,
+    zone: TimeZone,
+) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
@@ -291,10 +308,17 @@ fun MemberScreen(session: Session, account: Account, state: FamilyState?, member
             val canRole = !member.left && FamilyRules.changeRole(actor, target, member.role, family.ownerId) == null
             val canHandOver = FamilyRules.handOver(actor, target) == null
             val canTransfer = FamilyRules.transferOwner(actor, target, family.ownerId) == null
-            if (canRename || canRole || canHandOver || canTransfer) {
+            // Почту человека телефон не знает: код показываем тем, у кого её точно нет или кто ребёнок; если почта
+            // есть, сервер ответит, что входить нужно по ней.
+            val canLogin = (!member.hasApp || member.role == com.akenory.semsovet.core.family.Role.CHILD) &&
+                FamilyRules.childLogin(actor, target, targetHasEmail = false) == null
+            if (canRename || canRole || canHandOver || canTransfer || canLogin) {
                 Group {
                     if (canRename) ListRow("Имя", member.name, leading = { RowIcon(Icons.User) }, onClick = { sheets.show { NameSheet(session, member) } })
                     if (canRole) ListRow("Роль", member.role.title, leading = { RowIcon(Icons.Sliders) }, onClick = { sheets.show { RoleSheet(session, member) } })
+                    if (canLogin) {
+                        ListRow("Войти на его телефоне", "QR-код для входа без почты", leading = { RowIcon(Icons.Qr) }, onClick = { onOpen("$LOGIN${member.id}") })
+                    }
                     if (canHandOver) {
                         ListRow("Пригласить на этот профиль", "Профиль станет его — со списком желаний", leading = { RowIcon(Icons.UserPlus) }, onClick = {
                             sheets.show { InviteSheet(session, zone, profile = member) }

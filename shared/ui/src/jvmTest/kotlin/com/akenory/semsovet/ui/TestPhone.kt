@@ -18,6 +18,7 @@ import com.akenory.semsovet.data.net.FakeServer
 import com.akenory.semsovet.data.net.familyFor
 import com.akenory.semsovet.data.net.familyJson
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.ui.components.IncomingLinks
 import com.akenory.semsovet.ui.components.NoPhoneActions
 import com.akenory.semsovet.data.net.phone
 import com.akenory.semsovet.data.net.signedInBox
@@ -49,8 +50,11 @@ class TestPhone(signedIn: Boolean = true, family: Boolean = true) {
     val session = server.phone(box)
     val back = TestBack()
 
-    /** «Поделиться» и «Скопировать»: что отдали платформе. */
+    /** «Поделиться», «Скопировать» и камера: что отдали платформе, что «видит» камера. */
     val actions = NoPhoneActions()
+
+    /** Ссылки, открытые в приложении (`semsovet://`) и отсканированные, — свои у каждого теста. */
+    val links = IncomingLinks()
 }
 
 /**
@@ -100,6 +104,7 @@ fun ComposeUiTest.showApp(phone: TestPhone, size: () -> Pair<Dp, Dp> = { Folded 
                 clock = { start + mainClock.currentTime },
                 zone = TimeZone.UTC,
                 phone = phone.actions,
+                links = phone.links,
             )
         }
     }

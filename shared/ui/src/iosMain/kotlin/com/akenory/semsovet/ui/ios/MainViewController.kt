@@ -5,6 +5,7 @@ import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.iosSession
 import com.akenory.semsovet.ui.SemsovetApp
+import com.akenory.semsovet.ui.components.IncomingLinks
 import com.akenory.semsovet.ui.components.PhoneActions
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIPasteboard
@@ -20,15 +21,30 @@ private val session: Session by lazy { iosSession() }
  * Всё приложение — те же экраны Compose, что на Android, на весь экран iPhone. Системной «Назад» на iPhone нет:
  * на экранах-стопках — стрелка «Назад» в верхней панели.
  */
-fun MainViewController(): UIViewController {
-    val phone = IosPhone()
+fun MainViewController(scanner: QrScanner?): UIViewController {
+    val phone = IosPhone(scanner)
     return ComposeUIViewController {
         SemsovetApp(session = session, platform = Platform.IOS, phone = phone)
     }.also { phone.controller = it }
 }
 
-/** «Поделиться» — шторка iPhone, «Скопировать» — общий буфер обмена. */
-private class IosPhone : PhoneActions {
+/** Открыли `semsovet://…` (SwiftUI `onOpenURL`, шаг 1.8б): приложение разберёт ссылку само. */
+fun openLink(url: String) = IncomingLinks.shared.open(url)
+
+/** Камера для QR-кодов — на Swift (VisionKit `DataScannerViewController` из Kotlin не виден): iosApp/ContentView.swift. */
+interface QrScanner {
+    fun scan(result: QrResult)
+}
+
+/** Ответ камеры: нашла код или не открылась (с объяснением для человека). */
+interface QrResult {
+    fun found(text: String)
+
+    fun failed(message: String)
+}
+
+/** «Поделиться» — шторка iPhone, «Скопировать» — общий буфер обмена, камера — [scanner]. */
+private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
     var controller: UIViewController? = null
 
     override fun share(text: String) {
@@ -41,5 +57,14 @@ private class IosPhone : PhoneActions {
 
     override fun copy(text: String) {
         UIPasteboard.generalPasteboard.string = text
+    }
+
+    override fun scanQr(onFound: (String) -> Unit, onFail: (String) -> Unit) {
+        val camera = scanner ?: return onFail("Камера недоступна. Попросите прислать ссылку и вставьте её вместо QR-кода.")
+        camera.scan(object : QrResult {
+            override fun found(text: String) = onFound(text)
+
+            override fun failed(message: String) = onFail(message)
+        })
     }
 }
