@@ -64,6 +64,8 @@ private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
         photos.pick(owner, camera, max, onPicked, onFail)
     }
 
+    override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) = photos.from(bytes, onReady)
+
     override fun share(text: String) {
         val owner = controller ?: return
         val sheet = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)

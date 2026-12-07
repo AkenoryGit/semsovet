@@ -18,6 +18,8 @@ import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.gifts.Price
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.core.wire.LinkPreview
+import com.akenory.semsovet.ui.components.SharedItem
 import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.ui.TestPhone
 import com.akenory.semsovet.ui.components.SHEET_TAG
@@ -149,5 +151,48 @@ class GiftsUiTest {
         inSheet("Сохранить")
         waitUntil(timeoutMillis = 5_000) { phone.mine().single().photos.size == 3 }
         assertEquals("Рюкзак", phone.mine().single().title)
+    }
+
+    /** Ссылка из магазина (шаг 2.8): название, цена и картинка подтягиваются сами; «Поделиться» — шторка «В мой список». */
+    @Test
+    fun linkPreviewAndShare() = runComposeUiTest {
+        val phone = TestPhone()
+        phone.server.previews["https://ozon.ru/t/abc"] = LinkPreview("Плед «Облако»", "https://cdn.example.com/pled.jpg", 3490)
+        phone.server.shop["https://cdn.example.com/pled.jpg"] = byteArrayOf(7, 7, 7)
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        waitForText("Пока пусто — добавьте, что хочется")
+
+        onNodeWithText("Желание").performClick()
+        waitForText("Новое желание")
+        onNodeWithTag(WISH_LINKS_FIELD_TAG).performTextInput("ozon.ru/t/abc")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Плед «Облако»")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(photoTag(0))).fetchSemanticsNodes().isNotEmpty() }
+        inSheet("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { phone.mine().singleOrNull() != null }
+        val wish = phone.mine().single()
+        assertEquals("Плед «Облако»", wish.title)
+        assertEquals(Price(3490), wish.price)
+        assertEquals(listOf("ozon.ru/t/abc"), wish.links)
+        assertEquals(listOf<Byte>(7, 7, 7), phone.server.files.getValue(wish.photos.single().full.id).toList())
+
+        // «Поделиться» из магазина: превью магазин не отдал — название из текста, которым поделились.
+        phone.shares.open(SharedItem(text = "Наушники Sony https://www.wildberries.ru/catalog/1/detail.aspx"))
+        waitForText("В мой список")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Наушники Sony")).fetchSemanticsNodes().isNotEmpty() }
+        inSheet("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { phone.mine().size == 2 }
+        assertEquals("Наушники Sony", phone.mine().last().title)
+        assertEquals(listOf("https://www.wildberries.ru/catalog/1/detail.aspx"), phone.mine().last().links)
+
+        // Скриншот: фото уже в шторке, осталось название.
+        phone.shares.open(SharedItem(photos = listOf(Photo(byteArrayOf(1), byteArrayOf(2)))))
+        waitForText("В мой список")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(photoTag(0))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(WISH_TITLE_FIELD_TAG).performTextInput("Как на скриншоте")
+        inSheet("Сохранить")
+        waitUntil(timeoutMillis = 5_000) { phone.mine().size == 3 }
+        assertEquals(1, phone.mine().last().photos.size)
     }
 }

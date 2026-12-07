@@ -7,7 +7,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import com.akenory.semsovet.ui.components.IncomingShares
+import com.akenory.semsovet.ui.components.SharedItem
+import java.nio.ByteBuffer
 import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,12 +34,14 @@ import java.io.File
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
+    private lateinit var phone: AndroidPhone
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Экран во весь размер: строка состояния и полоса жестов — поверх, значки — по теме телефона.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val session = (application as SemsovetApplication).session
-        val phone = AndroidPhone(this)
+        phone = AndroidPhone(this)
         // Открыли semsovet://i/<код> со страницы приглашения (шаг 1.8б). После пересоздания окна ссылка уже разобрана.
         if (savedInstanceState == null) openLink(intent)
         // Сложение и разложение Fold окно не пересоздают (configChanges в манифесте):
@@ -69,7 +75,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
-        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(IncomingLinks.shared::open)
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.let(IncomingLinks.shared::open)
+            // «Поделиться → Семсовет» (шаг 2.8): ссылка из магазина или скриншот — в шторку «В мой список».
+            Intent.ACTION_SEND -> {
+                val stream = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (intent.type?.startsWith("image/") == true && stream != null) {
+                    phone.photoFrom(stream) { photo -> photo?.let { IncomingShares.shared.open(SharedItem(photos = listOf(it))) } }
+                } else {
+                    val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                    val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() && it !in text }
+                    listOfNotNull(subject, text).joinToString(" ").takeIf { it.isNotBlank() }?.let { IncomingShares.shared.open(SharedItem(text = it)) }
+                }
+            }
+        }
     }
 }
 
@@ -79,7 +103,7 @@ class MainActivity : ComponentActivity() {
  * системный выбор фото (разрешение на галерею не нужно) и приложение камеры; сжатие — здесь, не в главном потоке.
  * Создаётся в `onCreate`: окна выбора регистрируются до показа экрана.
  */
-private class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
+class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
     private var picked: ((List<Photo>) -> Unit)? = null
     private var failed: ((String) -> Unit)? = null
     private var max = 1
@@ -116,16 +140,29 @@ private class AndroidPhone(private val activity: ComponentActivity) : PhoneActio
         val fail = failed
         if (uris.isEmpty()) return
         thread(name = "photos") {
-            val photos = runCatching { uris.map(::photo) }
+            val photos = runCatching { uris.map { photo(it) } }
             activity.runOnUiThread {
                 photos.onSuccess(done).onFailure { fail?.invoke("Не получилось открыть фото — попробуйте другое") }
             }
         }
     }
 
+    override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) = decode(onReady) { ImageDecoder.createSource(ByteBuffer.wrap(bytes)) }
+
+    /** Картинка, которой поделились (шаг 2.8). */
+    fun photoFrom(uri: Uri, onReady: (Photo?) -> Unit) = decode(onReady) { ImageDecoder.createSource(activity.contentResolver, uri) }
+
+    private fun decode(onReady: (Photo?) -> Unit, source: () -> ImageDecoder.Source) {
+        thread(name = "photos") {
+            val photo = runCatching { photo(source()) }.getOrNull()
+            activity.runOnUiThread { onReady(photo) }
+        }
+    }
+
+    private fun photo(uri: Uri): Photo = photo(ImageDecoder.createSource(activity.contentResolver, uri))
+
     /** Большое — до 1600 px (поворот по EXIF ImageDecoder учитывает сам), миниатюра — до 320 px. */
-    private fun photo(uri: Uri): Photo {
-        val source = ImageDecoder.createSource(activity.contentResolver, uri)
+    private fun photo(source: ImageDecoder.Source): Photo {
         val full = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val (width, height) = FileRules.fit(info.size.width, info.size.height, FileRules.PHOTO_PX)
             decoder.setTargetSize(width, height)

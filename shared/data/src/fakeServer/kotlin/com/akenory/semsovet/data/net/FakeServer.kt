@@ -32,6 +32,8 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import com.akenory.semsovet.core.wire.LinkPreview
+import com.akenory.semsovet.core.wire.PreviewPaths
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
@@ -106,10 +108,14 @@ class FakeServer {
     /** Файлы семьи (шаг 2.2а): номер → байты, без проверки областей — её проверяют тесты сервера. */
     val files = mutableMapOf<String, ByteArray>()
 
+    /** Превью ссылок (шаг 2.8): ссылка → что «нашёл» сервер; картинки магазинов — адрес → байты. */
+    val previews = mutableMapOf<String, LinkPreview>()
+    val shop = mutableMapOf<String, ByteArray>()
+
     val engine = MockEngine { request -> handle(request) }
 
     /** Клиент сервера для телефона с версией [client]. */
-    fun api(client: ClientInfo = ANDROID): SemsovetApi = SemsovetApi(HttpClient(engine), "https://semsovet.test", client)
+    fun api(client: ClientInfo = ANDROID): SemsovetApi = SemsovetApi(HttpClient(engine), "https://$HOST", client)
 
     private fun person(email: String) = people.getOrPut(email) { Person(id = newPersonId(), email = email) }
 
@@ -120,6 +126,11 @@ class FakeServer {
 
     private fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         if (offline) throw IOException("нет сети")
+        // Сайт магазина, не сервер Семсовета: картинка из превью.
+        if (request.url.host != HOST) {
+            val bytes = shop[request.url.toString()] ?: return respond(ByteArray(0), HttpStatusCode.NotFound)
+            return respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+        }
         requests += request
         val client = ClientInfo.parse(request.headers[ClientInfo.HEADER])
             ?: return error(HttpStatusCode.BadRequest, ErrorCodes.NO_CLIENT, "В запросе нет версии приложения")
@@ -158,6 +169,8 @@ class FakeServer {
                             ?: return error(HttpStatusCode.NotFound, ErrorCodes.FILE_NOT_FOUND, "Файла нет")
                         respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
                     }
+                    request.method == HttpMethod.Get && path == PreviewPaths.PATH ->
+                        ok(LinkPreview.serializer(), previews[request.url.parameters["url"]] ?: LinkPreview())
                     request.method == HttpMethod.Post && path == "/auth/logout" -> {
                         devices.remove(device)
                         ok(Done.serializer(), Done())
@@ -223,6 +236,7 @@ class FakeServer {
     companion object {
         /** Код в каждом письме. */
         const val CODE = "481516"
+        const val HOST = "semsovet.test"
         val ANDROID = ClientInfo(Platform.ANDROID, AppVersion(0, 1, 42))
         private val JSON = headersOf(HttpHeaders.ContentType, "application/json")
     }

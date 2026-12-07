@@ -19,6 +19,7 @@ import com.akenory.semsovet.data.net.familyFor
 import com.akenory.semsovet.data.net.familyJson
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.ui.components.IncomingLinks
+import com.akenory.semsovet.ui.components.IncomingShares
 import com.akenory.semsovet.ui.components.NoPhoneActions
 import com.akenory.semsovet.data.net.phone
 import com.akenory.semsovet.data.net.signedInBox
@@ -55,6 +56,7 @@ class TestPhone(signedIn: Boolean = true, family: Boolean = true) {
 
     /** Ссылки, открытые в приложении (`semsovet://`) и отсканированные, — свои у каждого теста. */
     val links = IncomingLinks()
+    val shares = IncomingShares()
 }
 
 /**
@@ -105,6 +107,7 @@ fun ComposeUiTest.showApp(phone: TestPhone, size: () -> Pair<Dp, Dp> = { Folded 
                 zone = TimeZone.UTC,
                 phone = phone.actions,
                 links = phone.links,
+                shares = phone.shares,
             )
         }
     }

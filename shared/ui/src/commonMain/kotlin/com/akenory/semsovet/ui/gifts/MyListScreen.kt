@@ -69,6 +69,9 @@ import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.coroutines.launch
+import com.akenory.semsovet.core.gifts.Price
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.datetime.LocalDate
 import com.akenory.semsovet.core.format.Dates
 import com.akenory.semsovet.core.family.Upcoming
@@ -81,6 +84,12 @@ val LocalWishCategories = compositionLocalOf { Wishes.CATEGORIES }
 
 const val WISH_TITLE_FIELD_TAG = "wish_title"
 const val RECEIVED_CARD_TAG = "received_card"
+
+/** Пауза после ввода ссылки перед превью: дописывают — не дёргаем сервер на каждую букву. */
+private const val PREVIEW_PAUSE_MS = 600L
+
+/** Чем заполнить новую шторку, когда поделились из другого приложения (шаг 2.8). */
+data class WishStart(val link: String? = null, val hint: String? = null, val photos: List<Photo> = emptyList())
 
 fun receivedTag(id: String) = "received-$id"
 const val WISH_PRICE_FIELD_TAG = "wish_price"
@@ -436,6 +445,7 @@ fun ColumnScope.WishSheet(
     categories: List<String> = Wishes.CATEGORIES,
     ideaFor: String? = null,
     me: String? = null,
+    start: WishStart? = null,
 ) {
     val idea = ideaFor != null
     val colors = SemsovetTheme.colors
@@ -464,16 +474,44 @@ fun ColumnScope.WishSheet(
         }
     }
 
-    var links by remember { mutableStateOf(Wishes.linksText(wish?.links.orEmpty())) }
-    var title by remember { mutableStateOf(wish?.title.orEmpty()) }
+    var links by remember { mutableStateOf(start?.link ?: Wishes.linksText(wish?.links.orEmpty())) }
+    var title by remember { mutableStateOf(wish?.title ?: start?.takeIf { it.link == null }?.hint.orEmpty()) }
     var price by remember { mutableStateOf(Wishes.priceInput(wish?.price)) }
     var category by remember { mutableStateOf(wish?.category) }
     var note by remember { mutableStateOf(wish?.note.orEmpty()) }
     var titleError: String? by remember { mutableStateOf(null) }
     var priceError: String? by remember { mutableStateOf(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    // Скриншот, которым поделились (шаг 2.8), — сразу на сервер, как из галереи.
+    LaunchedEffect(Unit) { start?.photos?.takeIf { it.isNotEmpty() }?.let(::send) }
+
+    // Ссылка → название, цена и картинка со страницы магазина (шаг 2.8): только в пустые поля, свои не трогаем.
+    var previewed by remember { mutableStateOf(wish?.links?.firstOrNull()) }
+    var looking by remember { mutableStateOf(false) }
+    val firstLink = Wishes.links(links).firstOrNull()
+    LaunchedEffect(firstLink) {
+        val link = firstLink?.takeIf { it != previewed } ?: return@LaunchedEffect
+        if (link != start?.link) delay(PREVIEW_PAUSE_MS)
+        previewed = link
+        if (title.isNotBlank() && price.isNotBlank() && photos.isNotEmpty()) return@LaunchedEffect
+        val found = try {
+            looking = true
+            session.gifts.preview(link)
+        } finally {
+            looking = false
+        }
+        if (title.isBlank()) (found?.title ?: start?.hint)?.let { title = it }
+        if (price.isBlank()) found?.price?.let { price = Wishes.priceInput(Price(it)) }
+        val image = found?.image
+        if (photos.isEmpty() && image != null) {
+            session.photos.fetch(image)?.let { bytes -> phone.photoFrom(bytes) { photo -> if (photo != null && photos.isEmpty()) send(listOf(photo)) } }
+        }
+    }
+
     Text(
         when {
+            start != null -> "В мой список"
             idea -> if (wish == null) "Тайная идея" else "Идея"
             wish == null -> "Новое желание"
             else -> "Желание"
@@ -482,7 +520,11 @@ fun ColumnScope.WishSheet(
         color = colors.ink,
     )
     if (idea) Text("$ideaFor её не увидит. Остальные — в списке, с пометкой, чья идея; голосуют и бронируют как обычно.", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
-    TextInput("Ссылка", links, { links = it }, placeholder = "ozon.ru/product/…", helper = "Несколько — через пробел", tag = WISH_LINKS_FIELD_TAG, words = false)
+    TextInput(
+        "Ссылка", links, { links = it }, placeholder = "ozon.ru/product/…",
+        helper = if (looking) "Смотрим страницу магазина…" else "Название и цена подтянутся сами. Несколько ссылок — через пробел",
+        tag = WISH_LINKS_FIELD_TAG, words = false,
+    )
     TextInput("Название", title, { title = it; titleError = null }, placeholder = "Наушники с шумодавом", error = titleError, tag = WISH_TITLE_FIELD_TAG)
     TextInput(
         "Цена, примерно", price, { price = it; priceError = null },

@@ -36,6 +36,10 @@ import com.akenory.semsovet.core.wire.VerifyRequest
 import com.akenory.semsovet.core.wire.WireChange
 import com.akenory.semsovet.core.wire.WireJson
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import com.akenory.semsovet.core.gifts.LinkPreviews
+import com.akenory.semsovet.core.wire.LinkPreview
+import com.akenory.semsovet.core.wire.PreviewPaths
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
@@ -189,6 +193,20 @@ class SemsovetApi(
         HttpMethod.Post, "${FilePaths.FILES_PATH}?scope=${scope.encodeURLParameter()}", token, FileRef.serializer(),
         content = ByteArrayContent(bytes, ContentType.parse(type)),
     )
+
+    /** `GET /link-preview?url=…` (шаг 2.8): название, картинка и цена со страницы магазина — что нашлось. */
+    suspend fun linkPreview(token: String, url: String): LinkPreview =
+        send(HttpMethod.Get, "${PreviewPaths.PATH}?url=${url.encodeURLParameter()}", token, LinkPreview.serializer())
+
+    /** Картинка магазина из превью — прямо с его сайта, как в браузере; не больше [LinkPreviews.IMAGE_MAX]. Не вышло — null. */
+    suspend fun image(url: String): ByteArray? = try {
+        network {
+            val response = http.get(url)
+            if (response.status.isSuccess()) response.body<ByteArray>().takeIf { it.size <= LinkPreviews.IMAGE_MAX } else null
+        }
+    } catch (e: ApiError) {
+        null
+    }
 
     /** `GET /files/<id>`: сам файл. */
     suspend fun file(token: String, id: String): ByteArray {

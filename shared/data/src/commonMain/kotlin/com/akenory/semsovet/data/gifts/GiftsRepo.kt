@@ -7,6 +7,8 @@ import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.sync.Scope
+import com.akenory.semsovet.core.wire.LinkPreview
+import com.akenory.semsovet.data.account.Outcome
 import com.akenory.semsovet.data.account.Session
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -87,6 +89,11 @@ class GiftsRepo internal constructor(private val session: Session) {
     }
 
     suspend fun deleteIdea(recipientId: String, id: String) = session.store().delete(Scope.gift(recipientId), GiftIdeas.ENTITY, id)
+
+    /** Что сервер нашёл по ссылке [link] (шаг 2.8); нет связи или ничего — null. */
+    suspend fun preview(link: String): LinkPreview? =
+        (session.authorized { api, token -> api.linkPreview(token, Wishes.url(link)) } as? Outcome.Ok)?.value
+            ?.takeIf { it.title != null || it.image != null || it.price != null }
 
     private fun secretFlow(recipientId: String, entity: String): Flow<List<SecretRecord>> =
         flow { emitAll(session.store().observe(Scope.gift(recipientId), entity)) }

@@ -37,6 +37,9 @@ class PhotosRepo internal constructor(private val session: Session) {
         return (loaded as? Outcome.Ok)?.value?.also { remember(ref.id, it) }
     }
 
+    /** Картинка магазина из превью ссылки (шаг 2.8): байты как есть, сжимает телефон. */
+    suspend fun fetch(url: String): ByteArray? = (session.authorized { api, _ -> api.image(url) } as? Outcome.Ok)?.value
+
     private suspend fun send(scope: Scope, data: ByteArray): Outcome<FileRef> {
         val sent = session.authorized { api, token -> api.upload(token, scope.key, data, JPEG) }
         if (sent is Outcome.Ok) remember(sent.value.id, data)

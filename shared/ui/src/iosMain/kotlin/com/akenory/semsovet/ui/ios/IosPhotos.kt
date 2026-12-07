@@ -12,6 +12,7 @@ import kotlinx.cinterop.usePinned
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
+import platform.Foundation.create
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -86,6 +87,13 @@ internal class IosPhotos {
 
     private fun finish(photos: List<Photo>, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) = onMain {
         if (photos.isEmpty()) onFail("Не получилось открыть фото — попробуйте другое") else onPicked(photos)
+    }
+
+    /** Картинка магазина из превью ссылки (шаг 2.8) — сжать так же, как фото из галереи. */
+    fun from(bytes: ByteArray, onReady: (Photo?) -> Unit) = inBackground {
+        val data = if (bytes.isEmpty()) null else bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+        val photo = data?.let { UIImage.imageWithData(it) }?.let(::photo)
+        onMain { onReady(photo) }
     }
 
     private fun photo(image: UIImage): Photo? {

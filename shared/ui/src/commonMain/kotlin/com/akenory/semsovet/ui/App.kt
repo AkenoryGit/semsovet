@@ -40,6 +40,9 @@ import com.akenory.semsovet.ui.components.SheetHost
 import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.family.LinkOpener
+import com.akenory.semsovet.ui.gifts.ShareOpener
+import com.akenory.semsovet.ui.components.IncomingShares
+import com.akenory.semsovet.ui.components.LocalShares
 import com.akenory.semsovet.ui.family.NewFamilyScreen
 import com.akenory.semsovet.ui.gifts.GiftRoutes
 import com.akenory.semsovet.ui.gifts.GiftsTab
@@ -68,6 +71,7 @@ import kotlin.time.Clock
  * @param clock часы телефона, миллисекунды UTC; [zone] — его пояс. Тесты подставляют свои.
  * @param phone «Поделиться», «Скопировать» и камера платформы.
  * @param links ссылки, открытые в приложении (`semsovet://`) или отсканированные.
+ * @param shares то, чем поделились из других приложений.
  */
 @Composable
 fun SemsovetApp(
@@ -79,12 +83,15 @@ fun SemsovetApp(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     phone: PhoneActions = NoPhoneActions(),
     links: IncomingLinks = IncomingLinks.shared,
+    shares: IncomingShares = IncomingShares.shared,
 ) {
     SemsovetTheme(darkTheme) {
-        CompositionLocalProvider(LocalPhone provides phone, LocalLinks provides links) {
+        CompositionLocalProvider(LocalPhone provides phone, LocalLinks provides links, LocalShares provides shares) {
         SheetHost(backHandler) { back ->
             // Отсканированный QR-код или ссылка semsovet:// — при любом экране (шаг 1.8б).
             LinkOpener(session)
+            // «Поделиться → Семсовет» из магазина или галереи — шторка «В мой список» (шаг 2.8).
+            ShareOpener(session)
             val state by session.state.collectAsState()
             // При запуске: действует ли вход (вдруг с другого телефона из «Мои телефоны» вышли) и свежий профиль.
             LaunchedEffect(session) { session.refresh() }

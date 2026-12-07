@@ -39,6 +39,7 @@ class Services(
     val minVersions: Map<Platform, AppVersion> = emptyMap(),
     fileStore: FileStore = FileStore.temporary(),
     familyQuota: Long = FileRules.FAMILY_QUOTA,
+    val previewer: Previewer = Previewer(),
 ) {
     val logins = Logins()
     val accounts = Accounts()
@@ -83,6 +84,7 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
         family(services)
         sync(services)
         files(services)
+        linkPreview(services)
         pages()
     }
 }

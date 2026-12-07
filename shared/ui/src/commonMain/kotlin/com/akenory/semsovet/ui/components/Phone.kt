@@ -24,7 +24,34 @@ interface PhoneActions {
      * (`FileRules.fit`: до 1600 px и миниатюра до 320 px, JPEG). Закрыли — ничего; не вышло — [onFail].
      */
     fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit)
+
+    /** Картинка магазина (шаг 2.8) → фото, сжатое как с камеры; не картинка — null. Ответ — в главном потоке. */
+    fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit)
 }
+
+/** «Поделиться → Семсовет» (шаг 2.8): текст со ссылкой из магазина или фото (скриншот). */
+data class SharedItem(val text: String? = null, val photos: List<Photo> = emptyList())
+
+/** Что прислали другие приложения; разбирает `ShareOpener` — шторка «В мой список». */
+class IncomingShares {
+    private val _item = MutableStateFlow<SharedItem?>(null)
+    val item: StateFlow<SharedItem?> = _item.asStateFlow()
+
+    fun open(item: SharedItem) {
+        _item.value = item
+    }
+
+    fun take() {
+        _item.value = null
+    }
+
+    companion object {
+        /** Одни на приложение: в них пишут Android (Intent) и iPhone (Share Extension, шаг 2.8а). */
+        val shared = IncomingShares()
+    }
+}
+
+val LocalShares = staticCompositionLocalOf { IncomingShares.shared }
 
 /**
  * Ссылки, которые пришли в приложение: открыли `semsovet://i/<код>` со страницы приглашения или отсканировали
@@ -80,6 +107,10 @@ class NoPhoneActions : PhoneActions {
     override fun pickPhotos(camera: Boolean, max: Int, onPicked: (List<Photo>) -> Unit, onFail: (String) -> Unit) {
         pickedFromCamera = camera
         if (photos.isEmpty()) onFail("Камеры нет") else onPicked(photos.take(if (camera) 1 else max))
+    }
+
+    override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) {
+        onReady(Photo(bytes, bytes))
     }
 }
 
