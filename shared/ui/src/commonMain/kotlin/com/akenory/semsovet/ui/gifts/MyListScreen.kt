@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -69,6 +70,9 @@ import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
+/** Категории желаний семьи (шаг 2.5) — дают «Подарки»; шторки берут их при открытии. */
+val LocalWishCategories = compositionLocalOf { Wishes.CATEGORIES }
+
 const val WISH_TITLE_FIELD_TAG = "wish_title"
 const val WISH_PRICE_FIELD_TAG = "wish_price"
 const val WISH_LINKS_FIELD_TAG = "wish_links"
@@ -92,6 +96,7 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val phone = LocalPhone.current
+    val categories = LocalWishCategories.current
     val scope = rememberCoroutineScope()
     var childError: String? by remember { mutableStateOf(null) }
     var sending by remember { mutableStateOf(false) }
@@ -152,7 +157,7 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                         },
                     )
                 } else if (child) {
-                    ChildGrid(session, wishes) { wish -> sheets.show { WishSheet(session, personId, wishes, wish, child = true) } }
+                    ChildGrid(session, wishes) { wish -> sheets.show { WishSheet(session, personId, wishes, wish, child = true, categories = categories) } }
                 } else {
                     Muted("Порядок важен: №1 — самое желанное. Потяните за точки справа, чтобы поменять.")
                     val byId = wishes.associateBy { it.id }
@@ -187,7 +192,7 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
                                             CustomAccessibilityAction("Ниже") { move(id, index + 1); true }.takeIf { index < order.lastIndex },
                                         )
                                     },
-                                onClick = { sheets.show { WishSheet(session, personId, wishes, wish) } },
+                                onClick = { sheets.show { WishSheet(session, personId, wishes, wish, categories = categories) } },
                             )
                         }
                     }
@@ -215,7 +220,7 @@ fun MyListScreen(session: Session, personId: String, wishes: List<Wish>, onBack:
             } else {
                 MainButton(
                     "Желание",
-                    onClick = { sheets.show { WishSheet(session, personId, wishes, null) } },
+                    onClick = { sheets.show { WishSheet(session, personId, wishes, null, categories = categories) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
                 )
             }
@@ -302,7 +307,14 @@ private fun WishRow(session: Session, number: Int, wish: Wish, modifier: Modifie
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColumnScope.WishSheet(session: Session, personId: String, wishes: List<Wish>, wish: Wish?, child: Boolean = false) {
+fun ColumnScope.WishSheet(
+    session: Session,
+    personId: String,
+    wishes: List<Wish>,
+    wish: Wish?,
+    child: Boolean = false,
+    categories: List<String> = Wishes.CATEGORIES,
+) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val phone = LocalPhone.current
@@ -347,7 +359,8 @@ fun ColumnScope.WishSheet(session: Session, personId: String, wishes: List<Wish>
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Категория", style = SemsovetTheme.type.bodySmall, color = colors.inkMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Wishes.CATEGORIES.forEach { name ->
+            // Категории семьи; у желания своя, которой в списке уже нет (переименовали), — тоже видна.
+            (categories + listOfNotNull(wish?.category?.takeIf { it !in categories })).forEach { name ->
                 Chip(name, selected = category == name, onClick = { category = if (category == name) null else name })
             }
         }

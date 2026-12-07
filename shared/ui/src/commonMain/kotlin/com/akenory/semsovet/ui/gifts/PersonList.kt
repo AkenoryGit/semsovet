@@ -3,6 +3,8 @@ package com.akenory.semsovet.ui.gifts
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +38,16 @@ import com.akenory.semsovet.core.family.Role as FamilyRole
 import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.PriceLimit
+import com.akenory.semsovet.core.gifts.WishFilter
+import com.akenory.semsovet.core.gifts.WishFilters
 import com.akenory.semsovet.core.gifts.WishSecret
+import com.akenory.semsovet.core.gifts.WishSort
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.wire.MemberInfo
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.ui.components.BackTopBar
+import com.akenory.semsovet.ui.components.Chip
 import com.akenory.semsovet.ui.components.Group
 import com.akenory.semsovet.ui.components.Icons
 import com.akenory.semsovet.ui.components.ListRow
@@ -72,12 +79,16 @@ fun PersonListScreen(
     canEdit: Boolean,
     secrets: Map<String, WishSecret>,
     people: GiftPeople,
+    filter: WishFilter,
+    onFilter: (WishFilter) -> Unit,
     onBack: (() -> Unit)?,
     onOpen: (Wish) -> Unit,
     scroll: ScrollState,
 ) {
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
+    val categories = LocalWishCategories.current
+    val shown = WishFilters.apply(wishes, secrets, filter)
     val child = member.role == FamilyRole.CHILD
     Column(Modifier.fillMaxSize()) {
         BackTopBar(member.name, onBack)
@@ -98,7 +109,17 @@ fun PersonListScreen(
                         color = colors.inkMuted,
                     )
                 }
-                wishes.forEachIndexed { index, wish ->
+                // Фильтры — когда есть из чего выбирать (от трёх желаний).
+                if (wishes.size >= 3) Filters(wishes, categories, filter, onFilter)
+                if (wishes.isNotEmpty() && shown.isEmpty()) {
+                    Text(
+                        "Под эти условия ничего нет.",
+                        modifier = Modifier.padding(horizontal = Spacing.xs),
+                        style = SemsovetTheme.type.bodyMedium,
+                        color = colors.inkMuted,
+                    )
+                }
+                shown.forEach { (number, wish) ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -112,7 +133,7 @@ fun PersonListScreen(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     ) {
                         Text(
-                            (index + 1).toString(),
+                            number.toString(),
                             modifier = Modifier.width(30.dp),
                             style = SemsovetTheme.type.headlineSmall,
                             color = colors.kumachText,
@@ -139,13 +160,51 @@ fun PersonListScreen(
             if (canEdit) {
                 MainButton(
                     "Желание",
-                    onClick = { sheets.show { WishSheet(session, member.id, wishes, null, child) } },
+                    onClick = { sheets.show { WishSheet(session, member.id, wishes, null, child, categories) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
                 )
             }
         }
     }
 }
+
+/**
+ * Над чужим списком (02-gifts п. 2.1, шаг 2.5): порядок — «По порядку», «По голосам», «Дешевле», «Дороже»;
+ * категории — только встречающиеся в списке; цена — если она есть хоть у одного желания. Повторное нажатие
+ * на выбранную категорию снимает её.
+ */
+@Composable
+private fun Filters(wishes: List<Wish>, family: List<String>, filter: WishFilter, onFilter: (WishFilter) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            WishSort.entries.forEach { sort ->
+                Chip(sort.label, selected = filter.sort == sort, onClick = { onFilter(filter.copy(sort = sort)) }, modifier = Modifier.testTag(sortTag(sort)))
+            }
+        }
+        val shownCategories = WishFilters.shownCategories(wishes, family)
+        val prices = WishFilters.hasPrices(wishes)
+        if (shownCategories.size > 1 || prices) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                if (shownCategories.size > 1) {
+                    shownCategories.forEach { name ->
+                        Chip(name, selected = filter.category == name, onClick = {
+                            onFilter(filter.copy(category = if (filter.category == name) null else name))
+                        })
+                    }
+                }
+                if (prices) {
+                    PriceLimit.entries.filter { it != PriceLimit.ANY }.forEach { limit ->
+                        Chip(limit.label, selected = filter.price == limit, onClick = {
+                            onFilter(filter.copy(price = if (filter.price == limit) PriceLimit.ANY else limit))
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun sortTag(sort: WishSort) = "sort-${sort.name}"
 
 /** «Новое» — желание ребёнка из одного фото: название допишут взрослые. */
 @Composable
@@ -203,6 +262,7 @@ private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>
     val colors = SemsovetTheme.colors
     val sheets = LocalSheets.current
     val links = LocalUriHandler.current
+    val categories = LocalWishCategories.current
     if (wish.photos.isNotEmpty()) {
         val pager = rememberPagerState { wish.photos.size }
         Box {
@@ -252,7 +312,7 @@ private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>
     }
     if (canEdit) {
         TextAction("Изменить", onClick = {
-            sheets.show { WishSheet(session, member.id, wishes, wish, child = member.role == FamilyRole.CHILD) }
+            sheets.show { WishSheet(session, member.id, wishes, wish, child = member.role == FamilyRole.CHILD, categories = categories) }
         }, modifier = Modifier.offset(x = (-12).dp))
     }
 }

@@ -1,5 +1,9 @@
 package com.akenory.semsovet.ui.family
 
+import androidx.compose.ui.test.performTextClearance
+import com.akenory.semsovet.core.gifts.WishFilters
+import com.akenory.semsovet.ui.gifts.CATEGORY_FIELD_TAG
+import com.akenory.semsovet.ui.gifts.categoryTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsOff
@@ -93,5 +97,34 @@ class DatesUiTest {
         onNodeWithTag(DATES_ROW_TAG).performScrollTo().performClick()
         waitForText("Новый год")
         onNodeWithText("23 февраля").assertDoesNotExist()
+    }
+
+    /** Категории желаний (шаг 2.5): взрослый переименовывает и добавляет — список общий для семьи. */
+    @Test
+    fun wishCategories() = runComposeUiTest {
+        val phone = TestPhone()
+        showApp(phone)
+        openFamily()
+        onNodeWithText("Настройки семьи").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(categoryTag("Вещи"))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(categoryTag("Вещи")).performScrollTo().performClick()
+        waitForText("Категория")
+        onNodeWithTag(CATEGORY_FIELD_TAG).performTextClearance()
+        onNodeWithTag(CATEGORY_FIELD_TAG).performTextInput("Одежда")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(categoryTag("Одежда"))).fetchSemanticsNodes().isNotEmpty() }
+
+        onNodeWithText("Добавить категорию").performScrollTo().performClick()
+        waitForText("Новая категория")
+        onNodeWithTag(CATEGORY_FIELD_TAG).performTextInput("дом")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText(WishFilters.CATEGORY_TAKEN)
+        onNodeWithTag(CATEGORY_FIELD_TAG).performTextClearance()
+        onNodeWithTag(CATEGORY_FIELD_TAG).performTextInput("Рыбалка")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            WishFilters.categories(runBlocking { phone.session.family.settings().first() }).last() == "Рыбалка"
+        }
+        assertEquals("Одежда", WishFilters.categories(runBlocking { phone.session.family.settings().first() }).first())
     }
 }

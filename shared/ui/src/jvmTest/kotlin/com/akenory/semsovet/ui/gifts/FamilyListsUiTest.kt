@@ -14,6 +14,7 @@ import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.gifts.Price
 import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.WishSort
 import com.akenory.semsovet.core.layout.Tab
 import com.akenory.semsovet.data.net.addMember
 import com.akenory.semsovet.ui.TestPhone
@@ -97,5 +98,42 @@ class FamilyListsUiTest {
         waitForText("№1 в списке")
         onNodeWithText("Новое").assertDoesNotExist()
         assertEquals("Самокат", runBlocking { phone.session.gifts.wishes(tema.id).first() }.single().title)
+    }
+
+    /** Фильтры и сортировки чужого списка (шаг 2.5): номера — как у владельца, порядок — выбранный. */
+    @Test
+    fun filtersAndSorts() = runComposeUiTest {
+        val phone = TestPhone()
+        val anya = phone.server.addMember(phone.home!!, "Аня", email = "anya@example.com")
+        runBlocking {
+            listOf(
+                Wish("p", "Плед", "a", price = Price(3000), category = "Дом"),
+                Wish("h", "Наушники", "b", price = Price(10_000, 15_000), category = "Техника"),
+                Wish("b", "Книга", "c", category = "Книги и хобби"),
+                Wish("m", "Кружка", "d", price = Price(800), category = "Дом"),
+            ).forEach { phone.session.gifts.save(anya.id, null, it) }
+        }
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.GIFTS)).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(personTag(anya.id))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(personTag(anya.id)).performClick()
+        waitForText("Аня не видит голоса, брони и комментарии")
+
+        fun top(id: String) = onNodeWithTag(wishTag(id)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("p") < top("m"), "по порядку Ани плед выше кружки")
+        onNodeWithTag(sortTag(WishSort.CHEAPER)).performClick()
+        waitUntil(timeoutMillis = 5_000) { top("m") < top("p") }
+        assertTrue(top("h") < top("b"), "без цены — в конце")
+
+        onNodeWithText("Дом").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(wishTag("b"))).fetchSemanticsNodes().isEmpty() }
+        onNodeWithTag(wishTag("h")).assertDoesNotExist()
+        onNodeWithText("4").assertExists()
+        onNodeWithText("до 3${s}000").performScrollTo().performClick()
+        onNodeWithTag(wishTag("p")).assertExists()
+        onNodeWithText("Дом").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(wishTag("h"))).fetchSemanticsNodes().isEmpty() && onAllNodes(hasTestTag(wishTag("b"))).fetchSemanticsNodes().isEmpty() }
+        onNodeWithTag(wishTag("m")).assertExists()
     }
 }

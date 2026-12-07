@@ -12,9 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,6 +29,8 @@ import com.akenory.semsovet.core.format.Dates
 import com.akenory.semsovet.core.gifts.GiftSecrets
 import com.akenory.semsovet.core.gifts.SecretRecord
 import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.WishFilter
+import com.akenory.semsovet.core.gifts.WishFilters
 import com.akenory.semsovet.core.gifts.Wishes
 import com.akenory.semsovet.core.sync.FamilyAccess
 import com.akenory.semsovet.core.sync.Scope
@@ -106,6 +111,7 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
     val settingsFlow = remember(familyKey) { session.family.settings() }
     val settings by settingsFlow.collectAsState(emptyMap())
     val today = Dates.day(clock(), zone)
+    val categories = WishFilters.categories(settings)
     val dates = ImportantDates.all(members.filter { !it.left }.associate { it.id to it.name }, profiles, settings, ownDates, today)
     val access = FamilyAccess(members.map { it.person() })
 
@@ -113,6 +119,8 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
     val personId = GiftRoutes.personOf(route)
     val wishId = GiftRoutes.wishOf(route)
     val personScroll = remember(personId) { ScrollState(0) }
+    // Фильтр и сортировка — свои у каждого списка, над веткой по ширине (шаг 2.5).
+    var filter by remember(personId) { mutableStateOf(WishFilter()) }
     val wishScroll = remember(route) { ScrollState(0) }
     val wide = LocalWide.current
     val myOpen = route == GiftRoutes.MY
@@ -137,6 +145,8 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
                     PersonListScreen(
                         session, member, wishes, occasion(member.id), canEdit,
                         GiftSecrets.parse(secrets[member.id].orEmpty()), giftPeople,
+                        filter = filter,
+                        onFilter = { filter = it },
                         onBack = onBack,
                         onOpen = { onRoute(GiftRoutes.wish(member.id, it.id)) },
                         scroll = personScroll,
@@ -155,6 +165,7 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
         }
     }
 
+    CompositionLocalProvider(LocalWishCategories provides categories) {
     TwoPane(
         list = {
             if (route.isNotEmpty() && !wide) {
@@ -170,6 +181,7 @@ fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String
         },
         detail = { Opened(onBack = null) },
     )
+    }
 }
 
 /**
@@ -192,6 +204,7 @@ private fun GiftsOverview(
     onRoute: (String) -> Unit,
 ) {
     val sheets = LocalSheets.current
+    val categories = LocalWishCategories.current
     val scroll: ScrollState = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         TopBar("Подарки")
@@ -235,7 +248,7 @@ private fun GiftsOverview(
             if (showButton) {
                 MainButton(
                     "Желание",
-                    onClick = { sheets.show { WishSheet(session, personId, mine, null, child) } },
+                    onClick = { sheets.show { WishSheet(session, personId, mine, null, child, categories) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
                 )
             }

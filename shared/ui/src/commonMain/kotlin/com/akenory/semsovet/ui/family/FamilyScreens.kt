@@ -38,6 +38,7 @@ import com.akenory.semsovet.core.wire.FamilyState
 import com.akenory.semsovet.core.wire.MemberInfo
 import com.akenory.semsovet.data.account.Outcome
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.ui.gifts.WishCategoriesSection
 import com.akenory.semsovet.ui.components.Avatar
 import com.akenory.semsovet.ui.components.BackTopBar
 import com.akenory.semsovet.ui.components.Banner
@@ -251,7 +252,7 @@ fun FamilyScreen(
                     )
                     ListRow(
                         "Настройки семьи",
-                        "Название, праздники, выход",
+                        "Название, праздники, категории, выход",
                         leading = { RowIcon(Icons.Sliders) },
                         selected = selected == SETTINGS,
                         onClick = { onOpen(SETTINGS) },
@@ -418,7 +419,10 @@ fun FamilySettingsScreen(session: Session, account: Account, state: FamilyState?
             } else {
                 Text(family.name, style = SemsovetTheme.type.titleMedium, color = colors.ink)
             }
-            if (ImportantDates.canEdit(actor)) HolidaySwitches(session, settings)
+            if (ImportantDates.canEdit(actor)) {
+                HolidaySwitches(session, settings)
+                WishCategoriesSection(session, settings)
+            }
             Spacer(Modifier.height(Spacing.s))
             if (FamilyRules.leave(actor, family.ownerId) == null) {
                 TextAction("Выйти из семьи", onClick = {

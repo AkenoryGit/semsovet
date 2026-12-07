@@ -5,6 +5,7 @@ import com.akenory.semsovet.core.family.FamilyRules
 import com.akenory.semsovet.core.family.Holiday
 import com.akenory.semsovet.core.family.ImportantDate
 import com.akenory.semsovet.core.family.ImportantDates
+import com.akenory.semsovet.core.gifts.WishFilters
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.family.Profile
 import com.akenory.semsovet.core.family.Profiles
@@ -160,6 +161,10 @@ class FamilyRepo internal constructor(private val session: Session, private val 
 
     suspend fun setHoliday(holiday: Holiday, on: Boolean) =
         session.store().edit(Scope.Family, ImportantDates.SETTINGS_ENTITY, ImportantDates.SETTINGS_ID, mapOf(holiday.field to on.toString()))
+
+    /** Свои категории желаний семьи (шаг 2.5): весь список одним полем настроек. */
+    suspend fun setWishCategories(categories: List<String>) =
+        session.store().edit(Scope.Family, ImportantDates.SETTINGS_ENTITY, ImportantDates.SETTINGS_ID, WishFilters.field(categories))
 
     /** Записи вида [entity] области `family`; база стёрта — пусто. */
     private fun family(entity: String): Flow<List<Record>> =
