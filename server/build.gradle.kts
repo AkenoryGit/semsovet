@@ -1,7 +1,8 @@
 import java.util.zip.ZipFile
 
 // Сервер (docs/architecture.md, п. 6): Ktor 3, Java 21, PostgreSQL 16 + Flyway. Шаг 1.5 — каркас: настройки
-// из окружения, миграции при запуске, /health, журнал правок. Правила обмена — те же, что в телефоне (shared/core).
+// из окружения, миграции при запуске, /health, журнал правок; шаг 1.7 — вход по коду из письма, токены телефонов.
+// Правила и JSON обмена — те же, что в телефоне (shared/core).
 plugins {
     alias(libs.plugins.kotlin.jvm)
     application
@@ -25,6 +26,10 @@ dependencies {
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.auto.head.response)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.server.body.limit)
+    implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.postgresql)
     implementation(libs.hikari)
     implementation(libs.flyway.core)
@@ -32,6 +37,7 @@ dependencies {
     implementation(libs.logback.classic)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.ktor.client.content.negotiation)
 }
 
 // Списки служб (META-INF/services) в библиотеках совпадают по имени: у Flyway поддержка PostgreSQL — отдельной

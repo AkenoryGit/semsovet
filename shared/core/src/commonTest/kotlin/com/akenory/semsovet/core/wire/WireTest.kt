@@ -1,0 +1,49 @@
+package com.akenory.semsovet.core.wire
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WireTest {
+    @Test
+    fun clientHeader() {
+        val android = ClientInfo.parse("android/0.1.42")!!
+        assertEquals(Platform.ANDROID, android.platform)
+        assertEquals(AppVersion(0, 1, 42), android.version)
+        assertEquals("android/0.1.42", android.header())
+        assertEquals(AppVersion(0, 1, 0), ClientInfo.parse(" IOS/0.1.0+28 ")!!.version)
+        assertEquals(Platform.IOS, ClientInfo.parse("ios/0.1.0+28")!!.platform)
+        for (bad in listOf(null, "", "android", "android/", "web/0.1.0", "android/0.1", "android/0.1.x", "android/0.1.2/3")) {
+            assertNull(ClientInfo.parse(bad), "«$bad»")
+        }
+    }
+
+    @Test
+    fun versionsCompareByNumbersNotText() {
+        assertTrue(AppVersion.parse("0.1.10")!! > AppVersion.parse("0.1.9")!!)
+        assertTrue(AppVersion.parse("0.2.0")!! > AppVersion.parse("0.1.99")!!)
+        assertEquals(0, AppVersion.parse("0.1.42-debug")!!.compareTo(AppVersion(0, 1, 42)))
+        assertTrue(AppVersion.ZERO <= AppVersion(0, 0, 1))
+    }
+
+    @Test
+    fun jsonBothWays() {
+        val login = LoginResponse("ss1_abc", Account("p1", "pasha@example.com", ""))
+        val text = WireJson.encodeToString(LoginResponse.serializer(), login)
+        assertEquals(login, WireJson.decodeFromString(LoginResponse.serializer(), text))
+        val device = DeviceInfo(7, "Samsung SM-F976B", Platform.IOS, 1_700_000_000_000, 1_700_000_360_000, current = true)
+        val list = WireJson.encodeToString(DeviceList.serializer(), DeviceList(listOf(device)))
+        assertTrue("\"platform\":\"ios\"" in list, list)
+        assertEquals(device, WireJson.decodeFromString(DeviceList.serializer(), list).devices.single())
+    }
+
+    @Test
+    fun newFieldsFromServerDoNotBreakOldApp() {
+        val text = """{"personId":"p1","email":null,"name":"Паша","familyId":"f1","role":"adult"}"""
+        assertEquals(Account("p1", null, "Паша"), WireJson.decodeFromString(Account.serializer(), text))
+        val error = WireJson.decodeFromString(ErrorBody.serializer(), """{"code":"too_many","message":"Слишком часто","retryAfter":42}""")
+        assertEquals(42, error.retryAfter)
+        assertNull(WireJson.decodeFromString(ErrorBody.serializer(), """{"code":"x","message":"y"}""").retryAfter)
+    }
+}

@@ -17,7 +17,7 @@ class HealthTest {
         application { semsovet(database, version = "0.1.77") }
         val response = client.get("/health")
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals("ok\nверсия 0.1.77\nсхема 1\n", response.bodyAsText())
+        assertEquals("ok\nверсия 0.1.77\nсхема 2\n", response.bodyAsText())
     }
 
     @Test

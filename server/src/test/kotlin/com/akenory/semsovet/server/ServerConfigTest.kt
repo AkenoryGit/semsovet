@@ -1,5 +1,7 @@
 package com.akenory.semsovet.server
 
+import com.akenory.semsovet.core.wire.AppVersion
+import com.akenory.semsovet.core.wire.Platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,5 +42,31 @@ class ServerConfigTest {
     @Test
     fun passwordNeverGoesToLog() {
         assertFalse("секрет" in ServerConfig.fromEnv(base).toString())
+    }
+
+    @Test
+    fun oldestAppVersionPerPlatform() {
+        assertEquals(emptyMap(), ServerConfig.fromEnv(base).minVersions)
+        val config = ServerConfig.fromEnv(base + (ServerConfig.MIN_ANDROID to "0.1.50"))
+        assertEquals(mapOf(Platform.ANDROID to AppVersion(0, 1, 50)), config.minVersions)
+        assertTrue("android ≥ 0.1.50" in config.toString(), config.toString())
+    }
+
+    @Test
+    fun badMailAndVersionSettingsAreReported() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            ServerConfig.fromEnv(
+                base + mapOf(
+                    ServerConfig.SMTP_HOST to "smtp.mail.ru",
+                    ServerConfig.SMTP_PORT to "порт",
+                    ServerConfig.SMTP_TLS to "да",
+                    ServerConfig.MIN_IOS to "новая",
+                ),
+            )
+        }
+        val text = error.message!!
+        assertTrue(ServerConfig.SMTP_PORT in text, text)
+        assertTrue(ServerConfig.SMTP_TLS in text && "«да»" in text, text)
+        assertTrue(ServerConfig.MIN_IOS in text, text)
     }
 }
