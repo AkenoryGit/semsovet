@@ -38,6 +38,22 @@ class ImportantDatesTest {
     }
 
     @Test
+    fun giftOccasionForPerson() {
+        val people = mapOf("anya" to "Аня", "tema" to "Тёма", "nina" to "Нина")
+        val profiles = mapOf("anya" to Profile(birthday = LocalDate(1990, 12, 19)), "tema" to Profile(birthday = LocalDate(2019, 3, 14)))
+        val graduation = own("Выпускной", LocalDate(2026, 12, 25), yearly = false, person = "tema")
+        val dates = ImportantDates.all(people, profiles, emptyMap(), listOf(graduation, own("Годовщина", LocalDate(2015, 12, 10))), today)
+        // У Ани ближе всего её день рождения, у Тёмы — его выпускной, у Нины без даты рождения — Новый год.
+        val anya = ImportantDates.occasion("anya", dates, today)!!
+        assertEquals("ДР · сб 19.12 · через 13 дней", ImportantDates.occasionText(anya))
+        assertEquals("Выпускной · пт 25.12 · через 19 дней", ImportantDates.occasionText(ImportantDates.occasion("tema", dates, today)!!))
+        assertEquals("Новый год · чт 31.12 · через 25 дней", ImportantDates.occasionText(ImportantDates.occasion("nina", dates, today)!!))
+        // Чужая годовщина и 8 марта — не повод дарить Нине; Новый год выключен — повода нет.
+        val noNewYear = ImportantDates.all(people, profiles, mapOf(Holiday.NEW_YEAR.field to "false"), emptyList(), today)
+        assertNull(ImportantDates.occasion("nina", noNewYear, today))
+    }
+
+    @Test
     fun onlyAdultsEdit() {
         assertEquals(true, ImportantDates.canEdit(Person("p", Role.ADULT)))
         assertEquals(false, ImportantDates.canEdit(Person("p", Role.ADULT, left = true)))

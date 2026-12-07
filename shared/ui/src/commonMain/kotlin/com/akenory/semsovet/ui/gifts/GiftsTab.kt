@@ -20,73 +20,165 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.akenory.semsovet.core.family.ImportantDates
+import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.format.Dates
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.Wishes
-import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.sync.FamilyAccess
+import com.akenory.semsovet.core.sync.Scope
 import com.akenory.semsovet.core.wire.Account
+import com.akenory.semsovet.core.wire.MemberInfo
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.ui.components.Avatar
 import com.akenory.semsovet.ui.components.Group
 import com.akenory.semsovet.ui.components.Icons
 import com.akenory.semsovet.ui.components.ListRow
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.RowIcon
+import com.akenory.semsovet.ui.family.person
 import com.akenory.semsovet.ui.shell.LocalWide
 import com.akenory.semsovet.ui.shell.TopBar
 import com.akenory.semsovet.ui.shell.TwoPane
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Spacing
+import kotlinx.datetime.TimeZone
 
 const val MY_LIST_TAG = "gifts-my"
 
-/** Что открыто в «Подарках» — строкой, над веткой «широкий / узкий»: "" — люди, «my» — «Мой список». */
+fun personTag(id: String) = "gifts-person-$id"
+
+/**
+ * Что открыто в «Подарках» — строкой, над веткой «широкий / узкий»: "" — люди, «my» — «Мой список»,
+ * «person/<id>» — чужой список, «wish/<человек>/<желание>» — карточка желания.
+ */
 object GiftRoutes {
     const val MY = "my"
+    private const val PERSON = "person/"
+    private const val WISH = "wish/"
+
+    fun person(id: String) = PERSON + id
+
+    fun wish(personId: String, wishId: String) = "$WISH$personId/$wishId"
+
+    /** Чей список открыт (и в карточке желания — тоже). */
+    fun personOf(route: String): String? = when {
+        route.startsWith(PERSON) -> route.removePrefix(PERSON)
+        route.startsWith(WISH) -> route.removePrefix(WISH).substringBefore('/')
+        else -> null
+    }
+
+    fun wishOf(route: String): String? = if (route.startsWith(WISH)) route.substringAfterLast('/') else null
+
+    /** «Назад»: из карточки — в список человека, из списка — к людям. */
+    fun up(route: String): String = if (route.startsWith(WISH)) person(personOf(route)!!) else ""
 }
 
 /**
- * Вкладка «Подарки» (02-gifts п. 2.1): сначала «Мой список», списки семьи — шаг 2.3. На сложенном Fold и
- * iPhone «Мой список» открывается поверх, на разложенном — справа. Желания и прокрутка списка хранятся здесь,
- * над веткой по ширине: сложение Fold их не сбрасывает.
+ * Вкладка «Подарки» (02-gifts п. 2.1): «Мой список» и люди семьи с ближайшим поводом и числом желаний; чужой
+ * список и карточка желания (шаг 2.3). На сложенном Fold и iPhone открытое — поверх, на разложенном — справа.
+ * Желания, даты и прокрутка хранятся здесь, над веткой по ширине: сложение Fold их не сбрасывает.
  */
 @Composable
-fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String) -> Unit) {
-    val wishesFlow = remember(account.personId) { session.gifts.wishes(account.personId) }
-    val mine by wishesFlow.collectAsState(emptyList())
-    val family by session.family.state.collectAsState()
-    val child = family?.family?.members?.firstOrNull { it.id == account.personId }?.role == Role.CHILD
+fun GiftsTab(session: Session, account: Account, route: String, onRoute: (String) -> Unit, clock: () -> Long, zone: TimeZone) {
+    val familyState by session.family.state.collectAsState()
+    val members = familyState?.family?.members.orEmpty()
+    val me = members.firstOrNull { it.id == account.personId }
+    val child = me?.role == Role.CHILD
+    val people = members.filter { it.id != account.personId && !it.left }
+    val familyKey = account.personId to familyState?.family?.id
+    val mineFlow = remember(account.personId) { session.gifts.wishes(account.personId) }
+    val mine by mineFlow.collectAsState(emptyList())
+    val ids = people.map { it.id }
+    val othersFlow = remember(familyKey, ids) { session.gifts.wishesOf(ids) }
+    val others by othersFlow.collectAsState(emptyMap())
+    val profilesFlow = remember(familyKey) { session.family.profiles() }
+    val profiles by profilesFlow.collectAsState(emptyMap())
+    val ownDatesFlow = remember(familyKey) { session.family.ownDates() }
+    val ownDates by ownDatesFlow.collectAsState(emptyList())
+    val settingsFlow = remember(familyKey) { session.family.settings() }
+    val settings by settingsFlow.collectAsState(emptyMap())
+    val today = Dates.day(clock(), zone)
+    val dates = ImportantDates.all(members.filter { !it.left }.associate { it.id to it.name }, profiles, settings, ownDates, today)
+    val access = FamilyAccess(members.map { it.person() })
+
     val myScroll = rememberScrollState()
+    val personId = GiftRoutes.personOf(route)
+    val wishId = GiftRoutes.wishOf(route)
+    val personScroll = remember(personId) { ScrollState(0) }
+    val wishScroll = remember(route) { ScrollState(0) }
     val wide = LocalWide.current
     val myOpen = route == GiftRoutes.MY
-    TwoPane(
-        list = {
-            if (myOpen && !wide) {
-                MyListScreen(session, account.personId, mine, onBack = { onRoute("") }, scroll = myScroll, child = child)
-            } else {
-                GiftsOverview(session, account.personId, mine, child, selected = wide && myOpen, showButton = !(wide && myOpen)) { onRoute(GiftRoutes.MY) }
-            }
-        },
-        detail = {
-            if (myOpen) {
-                MyListScreen(session, account.personId, mine, onBack = null, scroll = myScroll, child = child)
-            } else {
-                Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Выберите слева, чей список открыть",
-                        modifier = Modifier.widthIn(max = 320.dp),
-                        style = SemsovetTheme.type.bodyMedium,
-                        color = SemsovetTheme.colors.inkMuted,
-                        textAlign = TextAlign.Center,
+
+    fun occasion(id: String) = ImportantDates.occasion(id, dates, today)?.let(ImportantDates::occasionText)
+
+    @Composable
+    fun Opened(onBack: (() -> Unit)?) {
+        val member = people.firstOrNull { it.id == personId }
+        when {
+            myOpen -> MyListScreen(session, account.personId, mine, onBack = onBack, scroll = myScroll, child = child)
+            member != null -> {
+                val wishes = others[member.id].orEmpty()
+                val canEdit = access.canWrite(account.personId, Scope.wish(member.id))
+                if (wishId != null) {
+                    WishCardScreen(session, member, wishes, wishId, canEdit, onBack = { onRoute(GiftRoutes.person(member.id)) }, scroll = wishScroll)
+                } else {
+                    PersonListScreen(
+                        session, member, wishes, occasion(member.id), canEdit,
+                        onBack = onBack,
+                        onOpen = { onRoute(GiftRoutes.wish(member.id, it.id)) },
+                        scroll = personScroll,
                     )
                 }
             }
+            else -> Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
+                Text(
+                    "Выберите слева, чей список открыть",
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    style = SemsovetTheme.type.bodyMedium,
+                    color = SemsovetTheme.colors.inkMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    TwoPane(
+        list = {
+            if (route.isNotEmpty() && !wide) {
+                Opened(onBack = { onRoute(GiftRoutes.up(route)) })
+            } else {
+                GiftsOverview(
+                    session, account.personId, mine, child, people, members.map { it.id }, others, ::occasion,
+                    selected = if (wide) route else "",
+                    showButton = !(wide && myOpen),
+                    onRoute = onRoute,
+                )
+            }
         },
+        detail = { Opened(onBack = null) },
     )
 }
 
-/** Люди семьи карточками; первая — «Мой список». Главная кнопка — «Желание» (в свой список). */
+/**
+ * Люди семьи карточками; первая — «Мой список». У остальных — ближайший повод и число желаний. Главная кнопка —
+ * «Желание» (в свой список).
+ */
 @Composable
-private fun GiftsOverview(session: Session, personId: String, mine: List<Wish>, child: Boolean, selected: Boolean, showButton: Boolean, onMy: () -> Unit) {
+private fun GiftsOverview(
+    session: Session,
+    personId: String,
+    mine: List<Wish>,
+    child: Boolean,
+    people: List<MemberInfo>,
+    order: List<String>,
+    others: Map<String, List<Wish>>,
+    occasion: (String) -> String?,
+    selected: String,
+    showButton: Boolean,
+    onRoute: (String) -> Unit,
+) {
     val sheets = LocalSheets.current
     val scroll: ScrollState = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -102,9 +194,25 @@ private fun GiftsOverview(session: Session, personId: String, mine: List<Wish>, 
                         if (mine.isEmpty()) "Пока пусто — добавьте, что хочется" else "${Wishes.count(mine.size)} · голоса и брони вам не видны",
                         leading = { RowIcon(Icons.Gift) },
                         modifier = Modifier.testTag(MY_LIST_TAG),
-                        selected = selected,
-                        onClick = onMy,
+                        selected = selected == GiftRoutes.MY,
+                        onClick = { onRoute(GiftRoutes.MY) },
                     )
+                }
+                if (people.isNotEmpty()) {
+                    Group {
+                        people.forEach { member ->
+                            val count = others[member.id].orEmpty().size
+                            ListRow(
+                                member.name,
+                                listOfNotNull(occasion(member.id), if (count == 0) "пока пусто" else Wishes.count(count)).joinToString(" · "),
+                                // Цвет — по порядку вступления в семью, как в «Семье».
+                                leading = { Avatar(member.name, order.indexOf(member.id)) },
+                                modifier = Modifier.testTag(personTag(member.id)),
+                                selected = GiftRoutes.personOf(selected) == member.id,
+                                onClick = { onRoute(GiftRoutes.person(member.id)) },
+                            )
+                        }
+                    }
                 }
             }
             if (showButton) {

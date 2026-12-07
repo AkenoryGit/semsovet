@@ -1,0 +1,230 @@
+package com.akenory.semsovet.ui.gifts
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.akenory.semsovet.core.family.Role as FamilyRole
+import com.akenory.semsovet.core.gifts.Wish
+import com.akenory.semsovet.core.gifts.Wishes
+import com.akenory.semsovet.core.wire.MemberInfo
+import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.ui.components.BackTopBar
+import com.akenory.semsovet.ui.components.Group
+import com.akenory.semsovet.ui.components.Icons
+import com.akenory.semsovet.ui.components.ListRow
+import com.akenory.semsovet.ui.components.LocalSheets
+import com.akenory.semsovet.ui.components.MainButton
+import com.akenory.semsovet.ui.components.RowIcon
+import com.akenory.semsovet.ui.components.TextAction
+import com.akenory.semsovet.ui.theme.Corners
+import com.akenory.semsovet.ui.theme.SemsovetTheme
+import com.akenory.semsovet.ui.theme.Spacing
+
+const val WISH_CARD_TAG = "wish_card"
+
+fun linkTag(index: Int) = "wish-link-$index"
+
+/**
+ * Чужой список (02-gifts п. 2.1, шаг 2.3): сверху повод и «Аня не видит голоса, брони и комментарии», дальше
+ * желания по её порядку — номер, фото, название, цена. Желание ребёнка без названия у взрослых помечено «Новое».
+ * Список ребёнка и профиля без телефона правят и взрослые ([canEdit]): главная кнопка — «Желание» в его список.
+ * Голоса и брони в карточках — шаг 2.4, фильтры и сортировки — 2.5.
+ */
+@Composable
+fun PersonListScreen(
+    session: Session,
+    member: MemberInfo,
+    wishes: List<Wish>,
+    occasion: String?,
+    canEdit: Boolean,
+    onBack: (() -> Unit)?,
+    onOpen: (Wish) -> Unit,
+    scroll: ScrollState,
+) {
+    val colors = SemsovetTheme.colors
+    val sheets = LocalSheets.current
+    val child = member.role == FamilyRole.CHILD
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar(member.name, onBack)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (occasion != null) Text(occasion, style = SemsovetTheme.type.titleMedium, color = colors.ink)
+                    Text("${member.name} не видит голоса, брони и комментарии", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+                }
+                if (wishes.isEmpty()) {
+                    Text(
+                        if (canEdit) "Список пока пустой — можно добавить желание." else "Список пока пустой.",
+                        modifier = Modifier.padding(horizontal = Spacing.xs),
+                        style = SemsovetTheme.type.bodyMedium,
+                        color = colors.inkMuted,
+                    )
+                }
+                wishes.forEachIndexed { index, wish ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(Corners.card)
+                            .background(colors.tile)
+                            .clickable(role = Role.Button) { onOpen(wish) }
+                            .heightIn(min = 72.dp)
+                            .padding(horizontal = Spacing.m, vertical = Spacing.m)
+                            .testTag(wishTag(wish.id)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                    ) {
+                        Text(
+                            (index + 1).toString(),
+                            modifier = Modifier.width(30.dp),
+                            style = SemsovetTheme.type.headlineSmall,
+                            color = colors.kumachText,
+                            textAlign = TextAlign.Center,
+                        )
+                        WishThumb(session, wish.photos)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(Wishes.shownTitle(wish), style = SemsovetTheme.type.titleMedium, color = colors.ink)
+                            Wishes.subtitle(wish)?.let { Text(it, style = SemsovetTheme.type.bodySmall, color = colors.inkMuted) }
+                        }
+                        if (Wishes.isNew(wish)) NewMark()
+                    }
+                }
+            }
+            if (canEdit) {
+                MainButton(
+                    "Желание",
+                    onClick = { sheets.show { WishSheet(session, member.id, wishes, null, child) } },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.l),
+                )
+            }
+        }
+    }
+}
+
+/** «Новое» — желание ребёнка из одного фото: название допишут взрослые. */
+@Composable
+private fun NewMark() {
+    val colors = SemsovetTheme.colors
+    Box(Modifier.clip(RoundedCornerShape(50)).background(colors.blush).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Text("Новое", style = SemsovetTheme.type.labelLarge, color = colors.kumachText)
+    }
+}
+
+/**
+ * Карточка чужого желания (02-gifts п. 2.1): фото листаются (нажатие — во весь экран), название, номер в
+ * списке, цена, категория, заметка владельца, ссылки — в браузере или приложении магазина. Список ребёнка и
+ * профиля без телефона взрослые правят здесь же («Изменить»). Блок «Тайно от …» — шаг 2.4.
+ */
+@Composable
+fun WishCardScreen(session: Session, member: MemberInfo, wishes: List<Wish>, wishId: String, canEdit: Boolean, onBack: (() -> Unit)?, scroll: ScrollState) {
+    val colors = SemsovetTheme.colors
+    val index = wishes.indexOfFirst { it.id == wishId }
+    val wish = wishes.getOrNull(index)
+    var viewing: Int? by remember { mutableStateOf(null) }
+    Column(Modifier.fillMaxSize().testTag(WISH_CARD_TAG)) {
+        BackTopBar(wish?.let(Wishes::shownTitle) ?: member.name, onBack)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+        ) {
+            if (wish == null) {
+                Text("Этого желания уже нет в списке.", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+            } else {
+                WishDetails(session, member, wishes, wish, index, canEdit, onView = { viewing = it })
+            }
+        }
+    }
+    val shown = viewing
+    if (wish != null && shown != null) PhotoViewer(session, wish.photos, shown, onClose = { viewing = null })
+}
+
+@Composable
+private fun WishDetails(session: Session, member: MemberInfo, wishes: List<Wish>, wish: Wish, index: Int, canEdit: Boolean, onView: (Int) -> Unit) {
+    val colors = SemsovetTheme.colors
+    val sheets = LocalSheets.current
+    val links = LocalUriHandler.current
+    if (wish.photos.isNotEmpty()) {
+        val pager = rememberPagerState { wish.photos.size }
+        Box {
+            HorizontalPager(pager, Modifier.fillMaxWidth().height(280.dp).clip(Corners.card).background(colors.tile)) { page ->
+                PhotoImage(
+                    session, wish.photos[page].full,
+                    Modifier.fillMaxSize().clickable(role = Role.Image, onClickLabel = "Во весь экран") { onView(page) },
+                    description = "Фото ${page + 1} из ${wish.photos.size}",
+                    crop = false,
+                )
+            }
+            if (wish.photos.size > 1) {
+                Text(
+                    "${pager.currentPage + 1} из ${wish.photos.size}",
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.s).clip(RoundedCornerShape(50))
+                        .background(colors.paper).padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = SemsovetTheme.type.bodySmall,
+                    color = colors.ink,
+                )
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = Spacing.xs), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(Wishes.shownTitle(wish), modifier = Modifier.weight(1f, fill = false), style = SemsovetTheme.type.titleLarge, color = colors.ink)
+            if (Wishes.isNew(wish)) NewMark()
+        }
+        Text(
+            listOfNotNull("№${index + 1} в списке", wish.price?.let(Wishes::priceText), wish.category).joinToString(" · "),
+            style = SemsovetTheme.type.bodyMedium,
+            color = colors.inkMuted,
+        )
+        wish.note?.let { Text(it, style = SemsovetTheme.type.bodyLarge, color = colors.ink) }
+    }
+    if (wish.links.isNotEmpty()) {
+        Group {
+            wish.links.forEachIndexed { i, link ->
+                ListRow(
+                    link.substringAfter("://").substringBefore('/').removePrefix("www."),
+                    "Открыть в браузере или приложении магазина",
+                    leading = { RowIcon(Icons.Link) },
+                    modifier = Modifier.testTag(linkTag(i)),
+                    onClick = { runCatching { links.openUri(Wishes.url(link)) } },
+                )
+            }
+        }
+    }
+    if (canEdit) {
+        TextAction("Изменить", onClick = {
+            sheets.show { WishSheet(session, member.id, wishes, wish, child = member.role == FamilyRole.CHILD) }
+        }, modifier = Modifier.offset(x = (-12).dp))
+    }
+}
+

@@ -3,6 +3,7 @@ package com.akenory.semsovet.core.gifts
 import com.akenory.semsovet.core.format.Money
 import com.akenory.semsovet.core.wire.FileRef
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -48,6 +49,15 @@ class WishesTest {
         val after = wish.copy(price = Price(5500), note = null)
         assertEquals(mapOf(Wishes.PRICE to "5500", Wishes.NOTE to null), Wishes.changes(wish, after))
         assertEquals(Wishes.fields(wish), Wishes.changes(null, wish))
+    }
+
+    @Test
+    fun linksForBrowserAndNewWish() {
+        assertEquals("https://ozon.ru/product/1", Wishes.url("ozon.ru/product/1"))
+        assertEquals("http://shop.test/a", Wishes.url("http://shop.test/a"))
+        assertEquals("HTTPS://Shop.test", Wishes.url("HTTPS://Shop.test"))
+        assertTrue(Wishes.isNew(Wish("w1", "", "V")))
+        assertFalse(Wishes.isNew(Wish("w1", "Самокат", "V")))
     }
 
     @Test

@@ -41,6 +41,7 @@ import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.family.LinkOpener
 import com.akenory.semsovet.ui.family.NewFamilyScreen
+import com.akenory.semsovet.ui.gifts.GiftRoutes
 import com.akenory.semsovet.ui.gifts.GiftsTab
 import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
@@ -134,14 +135,14 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     backHandler(inMore || inGifts || tab != Tab.HOME) {
         when {
             inMore -> moreRoute = MoreRoutes.up(moreRoute)
-            inGifts -> giftsRoute = ""
+            inGifts -> giftsRoute = GiftRoutes.up(giftsRoute)
             else -> saved = Tab.HOME.name
         }
     }
     AppShell(selected = tab, onSelect = { saved = it.name }) { shown ->
         when (shown) {
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
-            Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it })
+            Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)
             else -> EmptyTab(shown)
         }
     }

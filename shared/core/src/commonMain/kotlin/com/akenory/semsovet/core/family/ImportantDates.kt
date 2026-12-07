@@ -123,6 +123,21 @@ object ImportantDates {
     /** «сб 19.12 · через 13 дней». */
     fun whenText(upcoming: Upcoming): String = "${Dates.short(upcoming.next)} · ${inDays(upcoming.inDays)}"
 
+    /**
+     * Ближайший повод подарить [personId] (02-gifts п. 2.1, 2.4): его день рождения, свои даты «для него» и
+     * Новый год — он у всех. 23 февраля и 8 марта — не для всех, их человек выбирает сам («Важные даты»).
+     */
+    fun occasion(personId: String, dates: List<ImportantDate>, today: LocalDate): Upcoming? =
+        upcoming(dates.filter { it.personId == personId || it.id == NEW_YEAR_ID }, today).firstOrNull()
+
+    /** «ДР · сб 19.12 · через 13 дней», «Новый год · чт 31.12 · через 9 дней». */
+    fun occasionText(upcoming: Upcoming): String {
+        val name = if (upcoming.date.kind == DateKind.BIRTHDAY) "ДР" else upcoming.date.title
+        return "$name · ${whenText(upcoming)}"
+    }
+
+    private val NEW_YEAR_ID = "holiday-${Holiday.NEW_YEAR.field}"
+
     private fun on(year: Int, date: LocalDate): LocalDate {
         val month = date.month.ordinal + 1
         return runCatching { LocalDate(year, month, date.day) }.getOrElse { LocalDate(year, month, date.day - 1) }

@@ -180,6 +180,13 @@ object Wishes {
         listOfNotNull(wish.price?.let(::priceText), wish.category).joinToString(" · ").ifEmpty { null }
 
     /** Название в списке: у желания ребёнка из одного фото его ещё нет. */
+    /** Ссылка для браузера: «ozon.ru/…» → «https://ozon.ru/…»; с http(s) — как есть. */
+    fun url(link: String): String =
+        if (link.startsWith("https://", ignoreCase = true) || link.startsWith("http://", ignoreCase = true)) link else "https://$link"
+
+    /** Желание без названия (ребёнок снял фото): у взрослых — «Новое», название допишут они (02-gifts п. 2.1). */
+    fun isNew(wish: Wish): Boolean = wish.title.isEmpty()
+
     fun shownTitle(wish: Wish): String = wish.title.ifEmpty { "Без названия" }
 
     /** Можно сохранить: есть название, а у ребёнка хватает и одного фото (02-gifts п. 2.2). */
