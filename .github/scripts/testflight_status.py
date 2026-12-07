@@ -277,7 +277,7 @@ def main() -> None:
         if tid:
             matched_testers.add(tid)
             st = testers_by_id[tid]["attributes"].get("state", "?")
-            where = ", ".join(f"«{x}»" for x in group_testers.get(tid, [])) or "ни в одной группе"
+            where = ", ".join(group_testers.get(tid, [])) or "ни в одной группе"
             tester = f"тестировщик Семсовета ({where}): {TESTER_STATES.get(st, st)}"
             if st in ("INVITED", "NOT_INVITED"):
                 hints.append(f"Пользователь {i} ({roles}) в группе, но приглашение TestFlight не принял: на его iPhone "
@@ -317,7 +317,7 @@ def main() -> None:
         for i, t in enumerate(outsiders, 1):
             a = t["attributes"]
             st = a.get("state", "?")
-            where = ", ".join(f"«{x}»" for x in group_testers.get(t["id"], [])) or "ни в одной группе"
+            where = ", ".join(group_testers.get(t["id"], [])) or "ни в одной группе"
             how = {"EMAIL": "по почте", "PUBLIC_LINK": "по открытой ссылке"}.get(a.get("inviteType"), a.get("inviteType"))
             out(f"- тестировщик {i}: {where}; {how}; {TESTER_STATES.get(st, st)}")
         out()
