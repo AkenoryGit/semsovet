@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Слой данных (docs/architecture.md, п. 2): база телефона на Room 3 (шаг 1.4), очередь отправки, обмен
-// с сервером (1.9), файлы на телефоне. JVM — для быстрых тестов базы на компьютере.
+// Слой данных (docs/architecture.md, п. 2): база телефона на Room 3 (шаг 1.4), вход и токен (1.7а), очередь
+// отправки, обмен с сервером (1.9), файлы на телефоне. JVM — для быстрых тестов на компьютере.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
@@ -39,10 +39,23 @@ kotlin {
             api(libs.androidx.room3.runtime)
             api(libs.kotlinx.coroutines.core)
             implementation(libs.androidx.sqlite.bundled)
+            // Клиент сервера (шаг 1.7а): JSON — описаниями из core/wire, движок даёт платформа.
+            api(libs.ktor.client.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.android)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
+        // Сервер входа в памяти (как FakeServer Персоналки) — для тестов слоя данных и экранов (shared/ui).
+        jvmTest {
+            kotlin.srcDir("src/fakeServer/kotlin")
+            dependencies { implementation(libs.ktor.client.mock) }
         }
     }
 }

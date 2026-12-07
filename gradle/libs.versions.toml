@@ -1,6 +1,6 @@
 # Версии библиотек и плагинов «Семсовета» (шаг 1.1, декабрь 2026) — те же, что в Персоналке на этот день
 # (docs/architecture.md, п. 1): там они уже проверены вместе. Kotlin, AGP и Gradle поднимаются только вместе.
-# Библиотеки добавляют шаги, которым они нужны: база телефона — 1.4, сервер — 1.5, вход — 1.7.
+# Библиотеки добавляют шаги, которым они нужны: база телефона — 1.4, сервер — 1.5, вход — 1.7 и 1.7а.
 
 [versions]
 kotlin = "2.4.21"
@@ -23,6 +23,9 @@ logback = "1.6.5"
 # Вход (шаг 1.7): что ходит между телефоном и сервером — JSON, одно описание в shared/core (как wire в Планово);
 # плагин сериализации — той же версии, что Kotlin. Версия библиотеки — как в Персоналке.
 kotlinx-serialization = "1.12.0"
+# Вход на телефоне (шаг 1.7а): даты «был на связи вчера» — kotlinx-datetime, как в Персоналке; клиент сервера — Ktor
+# той же версии, что сервер, движок даёт платформа (Android — HttpURLConnection, iPhone — NSURLSession).
+kotlinx-datetime = "0.8.0"
 
 android-compileSdk = "37"
 android-targetSdk = "36"
@@ -53,6 +56,11 @@ ktor-server-body-limit = { module = "io.ktor:ktor-server-body-limit", version.re
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }

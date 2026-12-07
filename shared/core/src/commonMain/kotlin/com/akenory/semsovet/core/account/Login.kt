@@ -1,5 +1,8 @@
 package com.akenory.semsovet.core.account
 
+import com.akenory.semsovet.core.format.Plural
+import com.akenory.semsovet.core.format.Waits
+
 /**
  * Правила входа по почте (01-family п. 1.1): общие для телефона и сервера — телефон не шлёт заведомо неверное,
  * сервер проверяет то же самое.
@@ -32,4 +35,25 @@ object LoginCodes {
 
     /** Введены все шесть цифр — можно проверять. */
     fun isComplete(code: String): Boolean = code.length == LENGTH && code.all { it in '0'..'9' }
+}
+
+/** Тексты входа, которые собирает приложение само (тексты ошибок сервера приходят готовыми в `ErrorBody.message`). */
+object LoginTexts {
+    /** Сервер недоступен: нет сети, сервер выключен, обрыв. */
+    const val OFFLINE = "Нет связи с сервером — проверьте интернет"
+
+    /** Ответ не от Семсовета или без понятной ошибки (страница Caddy, обрыв посреди ответа). */
+    const val SERVER = "Сервер не отвечает — попробуйте позже"
+
+    /** Телефон не шлёт заведомо неверный адрес; текст — как у сервера. */
+    const val EMAIL_WRONG = "Проверьте адрес почты"
+
+    /** Через сколько секунд можно попросить код снова, если сервер не сказал. */
+    const val RESEND_SECONDS = 60
+
+    /** Под письмом на экране кода: «Код действует 10 минут.» */
+    fun validFor(minutes: Int): String = "Код действует ${Plural.count(minutes, "минуту", "минуты", "минут")}."
+
+    /** «Отправить снова через 0:42», а когда можно — «Отправить снова». */
+    fun resend(secondsLeft: Int): String = if (secondsLeft > 0) "Отправить снова через ${Waits.clock(secondsLeft)}" else "Отправить снова"
 }

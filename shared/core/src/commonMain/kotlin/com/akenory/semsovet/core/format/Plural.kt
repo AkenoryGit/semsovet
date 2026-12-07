@@ -35,4 +35,10 @@ object Waits {
         if (minutes < 60) return Plural.count(minutes, "минуту", "минуты", "минут")
         return Plural.count((s + 3599) / 3600, "час", "часа", "часов")
     }
+
+    /** Отсчёт на экране, минуты и секунды: «0:42», «1:00», «12:05»; меньше нуля — «0:00». */
+    fun clock(seconds: Int): String {
+        val s = seconds.coerceAtLeast(0)
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
 }

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Сервер семьи (шаг 1.7а): вход по почте, позже — обмен. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- В облачную копию Google не попадает ничего: семейные данные и сейф живут на сервере семьи
          и на телефонах (docs/architecture.md). allowBackup — для Android 10–11, dataExtractionRules — для 12+. -->
     <application
+        android:name=".android.SemsovetApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

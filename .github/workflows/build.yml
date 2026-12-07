@@ -87,6 +87,11 @@ jobs:
             echo "::error title=Иконка::iosApp/iosApp/Assets.xcassets/AppIcon.appiconset не совпадает с docs/design/icon/7ya/ios — скопируйте заново"
             fail=1
           fi
+          # Знак «7Я» на экранах входа и «Обновите» (шаг 1.7а) — копия в общих экранах.
+          if ! cmp -s docs/design/icon/7ya/app/app_mark.xml shared/ui/src/commonMain/composeResources/drawable/app_mark.xml; then
+            echo "::error title=Иконка::shared/ui/src/commonMain/composeResources/drawable/app_mark.xml не совпадает с docs/design/icon/7ya/app/app_mark.xml — скопируйте заново"
+            fail=1
+          fi
           exit $fail
 
       # Gradle на CI берёт библиотеки из зеркала Maven Central от Google (settings.gradle.kts): сам Maven Central

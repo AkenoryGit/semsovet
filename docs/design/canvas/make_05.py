@@ -8,8 +8,8 @@ from mock import *  # noqa: F401,F403
 from mock import FW, FH, IW, IH, UW, UH, L, D, UNB, PASHA, TEMA, NINA, ANYA, ICON_LIGHT  # noqa: F401
 
 META = 'Шаг 0.5 · 06.12.2026'
-SIZES = {'Gifts05List.dc.html': (2700, 2912), 'Gifts05Add.dc.html': (2528, 2431),
-         'Gifts05Empty.dc.html': (3224, 1093), 'Gifts05Unfold.dc.html': (2040, 1840)}
+SIZES = {'Gifts05List.dc.html': (2540, 2913), 'Gifts05Add.dc.html': (2432, 2431),
+         'Gifts05Empty.dc.html': (3032, 1042), 'Gifts05Unfold.dc.html': (1916, 1746)}
 
 P_, A_, T_, N_ = (PASHA, 'П'), (ANYA, 'А'), (TEMA, 'Т'), (NINA, 'Н')
 
@@ -362,7 +362,7 @@ def scr_received(P):
 
 # ================================================================== разложенный Fold
 def u_gifts(P):
-    left = (f'<div style="width: 400px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column; position: relative">'
+    left = (f'<div style="width: 391px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column; position: relative">'
             f'{anya_top(P, lead=None)}{body(P, occasion_card(P) + filters(P) + "".join(wish_card(P, w, True, i == 0) for i, w in enumerate(ANYA_WISHES)), pad="0 16px 16px")}'
             f'<div style="position: absolute; right: 16px; bottom: 16px">{main_button(P, "Идея для Ани", "bulb")}</div></div>')
     right = (f'<div style="flex-grow: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding: 16px 24px">'
@@ -374,7 +374,7 @@ def u_gifts(P):
 
 
 def u_my(P):
-    left = (f'<div style="width: 400px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column">'
+    left = (f'<div style="width: 391px; flex: none; border-right: 1px solid {P["line"]}; display: flex; flex-direction: column">'
             f'{top_bar(P, "Мой список", lead=None)}{body(P, "".join(my_row(P, *w) for w in MY_WISHES), pad="0 16px 16px")}</div>')
     form = (f'<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 12px">'
             f'<div style="grid-column: 1 / 3">{field(P, "Ссылка", "ozon.ru/product/kofemolka-…", lead="link")}</div>'
