@@ -202,7 +202,7 @@ class Accounts {
 
         /** Имя телефона из приложения: одна строка, без управляющих знаков, не длиннее 60; пустое — по платформе. */
         fun cleanDeviceName(name: String, platform: Platform): String {
-            val clean = name.filterNot { it.isISOControl() }.trim().replace(Regex("\\s+"), " ").take(DEVICE_NAME_MAX).trim()
+            val clean = name.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().replace(Regex("\\s+"), " ").take(DEVICE_NAME_MAX).trim()
             return clean.ifEmpty { if (platform == Platform.IOS) "iPhone" else "Android" }
         }
     }
