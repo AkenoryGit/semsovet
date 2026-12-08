@@ -104,6 +104,10 @@ class Syncer(private val session: Session, private val scope: CoroutineScope) {
         _status.value = SyncStatus.IDLE
     }
 
+    /** Один обмен, когда окна нет (отметка в виджете, шаг 3.4); не вошли или не вышло — `false`. */
+    suspend fun syncOnce(): Boolean =
+        if (session.state.value !is SessionState.SignedIn) false else runCatching { once(session.store()) }.getOrDefault(false)
+
     /** Обменяться поскорее: свои правки, «есть новое», вернулась сеть. */
     fun nudge() {
         wake.trySend(Unit)

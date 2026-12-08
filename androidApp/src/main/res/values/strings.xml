@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Семсовет</string>
+    <string name="widget_shop_name">Продукты</string>
+    <string name="widget_shop_description">Что нужно купить: нажмите на товар — куплено</string>
 </resources>

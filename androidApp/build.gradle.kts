@@ -68,4 +68,6 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     // Окна выбора фото и камеры (шаг 2.2а) — registerForActivityResult: сканер тянет старый Fragment, нужен от 1.3.
     implementation(libs.androidx.fragment)
+    // Виджет «Продукты» (шаг 3.4): Glance рисует виджет из Compose-подобного кода.
+    implementation(libs.androidx.glance.appwidget)
 }

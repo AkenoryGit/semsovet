@@ -46,4 +46,14 @@ class ShopStoreTest {
         val many = listOf("Coca-Cola", "Сыр", "Кефир", "Творог", "Йогурт").map { item(it, by = "anya") }
         assertEquals("Аня · добавлено: Coca-Cola, сыр, кефир и ещё 2", ShopLive.note(emptyList(), many, "pasha", names::get))
     }
+
+    @Test
+    fun summaryTextsAndPace() {
+        assertEquals("Аня · добавлено в «Продукты»: 3 товара", ShopSummary.added("Аня", 3, "Продукты"))
+        assertEquals("Аня · добавлено в «Дача»: 1 товар", ShopSummary.added("Аня", 1, "Дача"))
+        assertEquals("Паша идёт в магазин — добавьте, что нужно", ShopSummary.going("Паша"))
+        assertTrue(ShopSummary.due(null, 0))
+        assertFalse(ShopSummary.due(1_000, 1_000 + ShopSummary.EVERY_MS - 1))
+        assertTrue(ShopSummary.due(1_000, 1_000 + ShopSummary.EVERY_MS))
+    }
 }

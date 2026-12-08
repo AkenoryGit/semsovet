@@ -28,7 +28,9 @@ import com.akenory.semsovet.core.wire.FileRules
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.files.Photo
 import com.akenory.semsovet.ui.SemsovetApp
+import com.akenory.semsovet.core.layout.Tab
 import com.akenory.semsovet.ui.components.IncomingLinks
+import com.akenory.semsovet.ui.components.IncomingTabs
 import com.akenory.semsovet.ui.components.PhoneActions
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -40,6 +42,11 @@ import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private lateinit var phone: AndroidPhone
+
+    companion object {
+        const val EXTRA_OPEN = "semsovet.open"
+        const val OPEN_SHOP = "shop"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Экран во весь размер: строка состояния и полоса жестов — поверх, значки — по теме телефона.
@@ -80,6 +87,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
+        // Виджет «Продукты» (шаг 3.4): «+» и заголовок открывают «Покупки».
+        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_SHOP) IncomingTabs.shared.open(Tab.SHOP)
         when (intent?.action) {
             Intent.ACTION_VIEW -> intent.dataString?.let(IncomingLinks.shared::open)
             // «Поделиться → Семсовет» (шаг 2.8): ссылка из магазина или скриншот — в шторку «В мой список».

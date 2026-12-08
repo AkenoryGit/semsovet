@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akenory.semsovet.core.layout.Layout
 import com.akenory.semsovet.core.layout.Tab
 import com.akenory.semsovet.ui.theme.Corners
@@ -73,6 +77,8 @@ const val DETAIL_PANE_TAG = "detail-pane"
 
 fun tabTag(tab: Tab) = "tab-${tab.name}"
 
+fun badgeTag(tab: Tab) = "tab-badge-${tab.name}"
+
 /** Высота нижних вкладок: линия сверху и сами вкладки. Полоса жестов системы — под ними, отдельно. */
 private val TabBarHeight: Dp = Sizes.tabBar + 1.dp
 
@@ -91,6 +97,7 @@ fun AppShell(
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
     tabs: List<Tab> = Tab.entries,
+    badges: Map<Tab, Int> = emptyMap(),
     content: @Composable (Tab) -> Unit,
 ) {
     val colors = SemsovetTheme.colors
@@ -123,6 +130,7 @@ fun AppShell(
         if (wide) {
             NavRail(
                 tabs = tabs,
+                badges = badges,
                 selected = selected,
                 onSelect = onSelect,
                 insets = PaddingValues(start = safeStart, top = safeTop, bottom = safeBottom),
@@ -131,6 +139,7 @@ fun AppShell(
         } else {
             TabBar(
                 tabs = tabs,
+                badges = badges,
                 selected = selected,
                 onSelect = onSelect,
                 insets = PaddingValues(start = safeStart, end = safeEnd, bottom = safeBottom),
@@ -144,6 +153,7 @@ fun AppShell(
 @Composable
 private fun TabBar(
     tabs: List<Tab>,
+    badges: Map<Tab, Int>,
     selected: Tab,
     onSelect: (Tab) -> Unit,
     insets: PaddingValues,
@@ -166,6 +176,7 @@ private fun TabBar(
                     selected = tab == selected,
                     onClick = { onSelect(tab) },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                    badge = badges[tab] ?: 0,
                 )
             }
         }
@@ -177,6 +188,7 @@ private fun TabBar(
 @Composable
 private fun NavRail(
     tabs: List<Tab>,
+    badges: Map<Tab, Int>,
     selected: Tab,
     onSelect: (Tab) -> Unit,
     insets: PaddingValues,
@@ -206,6 +218,7 @@ private fun NavRail(
                     selected = tab == selected,
                     onClick = { onSelect(tab) },
                     modifier = Modifier.fillMaxWidth().height(Sizes.listItem),
+                    badge = badges[tab] ?: 0,
                 )
             }
         }
@@ -223,6 +236,7 @@ private fun TabItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: Int = 0,
 ) {
     val colors = SemsovetTheme.colors
     val tint = if (selected) colors.kumachText else colors.inkMuted
@@ -235,15 +249,33 @@ private fun TabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 32.dp)
-                .clip(Corners.pill)
-                .background(if (selected) colors.blush else Color.Transparent)
-                .indication(interaction, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(TabIcons.of(tab), contentDescription = null, tint = tint, modifier = Modifier.size(Sizes.icon))
+        // Таблетка со значком; число — поверх её угла, поэтому снаружи обрезки по форме таблетки.
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(width = 56.dp, height = 32.dp)
+                    .clip(Corners.pill)
+                    .background(if (selected) colors.blush else Color.Transparent)
+                    .indication(interaction, ripple()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TabIcons.of(tab), contentDescription = null, tint = tint, modifier = Modifier.size(Sizes.icon))
+            }
+            // Число на вкладке (шаг 3.4): сколько нужно купить; ноль не показываем.
+            if (badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-6).dp).heightIn(min = 20.dp).widthIn(min = 20.dp).clip(Corners.pill)
+                        .background(colors.kumach).padding(horizontal = 5.dp).testTag(badgeTag(tab)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (badge > 99) "99+" else badge.toString(),
+                        style = SemsovetTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 18.sp),
+                        color = colors.onKumach,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         Text(
             text = tab.title,

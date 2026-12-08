@@ -1,6 +1,7 @@
 package com.akenory.semsovet.ui.shop
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -24,8 +25,10 @@ import com.akenory.semsovet.data.net.addMember
 import com.akenory.semsovet.data.sync.SyncStatus
 import com.akenory.semsovet.ui.TestPhone
 import com.akenory.semsovet.ui.Unfolded
+import com.akenory.semsovet.ui.components.IncomingTabs
 import com.akenory.semsovet.ui.components.SHEET_TAG
 import com.akenory.semsovet.ui.shell.TAB_BAR_TAG
+import com.akenory.semsovet.ui.shell.badgeTag
 import com.akenory.semsovet.ui.shell.tabTag
 import com.akenory.semsovet.ui.showApp
 import com.akenory.semsovet.ui.waitForText
@@ -262,4 +265,26 @@ class ShopUiTest {
         onNodeWithTag(DOTS_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { !phone.session.shopDots.value }
     }
+
+    /** Число на вкладке и вход из виджета (шаг 3.4). */
+    @Test
+    fun badgeAndWidgetOpen() = runComposeUiTest {
+        val phone = TestPhone()
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(badgeTag(Tab.SHOP), useUnmergedTree = true).assertDoesNotExist()
+        runBlocking {
+            phone.session.shop.save(ShopLists.PRODUCTS, null, ShopItem(ShopItems.idFor("Молоко"), "Молоко", "dairy"))
+            phone.session.shop.save(ShopLists.PRODUCTS, null, ShopItem(ShopItems.idFor("Хлеб"), "Хлеб", "bread"))
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(badgeTag(Tab.SHOP)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        onNode(hasText("2") and hasAnyAncestor(hasTestTag(badgeTag(Tab.SHOP))), useUnmergedTree = true).assertExists()
+
+        // «+» в виджете открывает «Покупки».
+        IncomingTabs.shared.open(Tab.SHOP)
+        waitForText("Молоко")
+        onNodeWithTag(tabTag(Tab.SHOP)).assertIsSelected()
+        assertNull(IncomingTabs.shared.tab.value)
+    }
 }
+

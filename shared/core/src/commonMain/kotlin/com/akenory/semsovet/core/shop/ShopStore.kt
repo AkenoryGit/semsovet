@@ -1,5 +1,7 @@
 package com.akenory.semsovet.core.shop
 
+import com.akenory.semsovet.core.format.Plural
+
 /**
  * «Иду в магазин» (03-shopping п. 3.4): нажатие пишет в запись списка поле `going_<человек>` со временем. Кнопка у
  * нажавшего прячется на час — так семья получает «Паша идёт в магазин» не чаще раза в час; остальные этот час видят
@@ -46,4 +48,20 @@ object ShopLive {
     /** «Сметана» → «сметана», но «Coca-Cola» и «ЗОЖ» — как есть. */
     private fun lower(name: String): String =
         if (name.length > 1 && name[0].isUpperCase() && name.drop(1).none { it.isUpperCase() }) name.replaceFirstChar { it.lowercase() } else name
+}
+
+/**
+ * Сводки о покупках (03-shopping п. 3.5) — тексты и частота для пушей: «Аня · добавлено в «Продукты»: 3 товара» не
+ * чаще раза в 30 минут, «Паша идёт в магазин — добавьте, что нужно». Отправку подключит шаг 1.9б (ключи пушей).
+ */
+object ShopSummary {
+    const val EVERY_MS = 30 * 60 * 1000L
+
+    fun added(person: String, count: Int, list: String): String =
+        "$person · добавлено в «$list»: ${Plural.count(count, "товар", "товара", "товаров")}"
+
+    fun going(person: String): String = "$person идёт в магазин — добавьте, что нужно"
+
+    /** Пора слать сводку: прошлой не было или с неё прошло 30 минут. */
+    fun due(last: Long?, now: Long): Boolean = last == null || now - last >= EVERY_MS
 }

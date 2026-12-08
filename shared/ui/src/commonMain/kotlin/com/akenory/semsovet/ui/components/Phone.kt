@@ -1,5 +1,6 @@
 package com.akenory.semsovet.ui.components
 
+import com.akenory.semsovet.core.layout.Tab
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.akenory.semsovet.data.files.Photo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,24 @@ interface PhoneActions {
 
 /** Напоминание для платформы: [at] — миллисекунды UTC, [id] — тот же при пересчёте. */
 data class Alarm(val id: String, val at: Long, val title: String, val text: String)
+
+/** Какую вкладку открыть, когда приложение позвали снаружи (виджет «Продукты», шаг 3.4); разбирает `SemsovetApp`. */
+class IncomingTabs {
+    private val _tab = MutableStateFlow<Tab?>(null)
+    val tab: StateFlow<Tab?> = _tab.asStateFlow()
+
+    fun open(tab: Tab) {
+        _tab.value = tab
+    }
+
+    fun take() {
+        _tab.value = null
+    }
+
+    companion object {
+        val shared = IncomingTabs()
+    }
+}
 
 /** «Поделиться → Семсовет» (шаг 2.8): текст со ссылкой из магазина или фото (скриншот). */
 data class SharedItem(val text: String? = null, val photos: List<Photo> = emptyList())

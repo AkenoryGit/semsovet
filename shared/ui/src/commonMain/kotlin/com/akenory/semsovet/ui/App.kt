@@ -26,42 +26,46 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.layout.Layout
 import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.core.shop.ShopItems
+import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.ui.components.BackHandlerFn
 import com.akenory.semsovet.ui.components.IncomingLinks
+import com.akenory.semsovet.ui.components.IncomingShares
+import com.akenory.semsovet.ui.components.IncomingTabs
 import com.akenory.semsovet.ui.components.LocalLinks
 import com.akenory.semsovet.ui.components.LocalPhone
+import com.akenory.semsovet.ui.components.LocalShares
+import com.akenory.semsovet.ui.components.NoBack
 import com.akenory.semsovet.ui.components.NoPhoneActions
 import com.akenory.semsovet.ui.components.PhoneActions
-import com.akenory.semsovet.ui.components.NoBack
 import com.akenory.semsovet.ui.components.SheetHost
-import com.akenory.semsovet.ui.login.LoginFlow
-import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.family.LinkOpener
-import com.akenory.semsovet.ui.gifts.ShareOpener
-import com.akenory.semsovet.ui.gifts.GiftReminderPlanner
-import com.akenory.semsovet.ui.components.IncomingShares
-import com.akenory.semsovet.ui.components.LocalShares
 import com.akenory.semsovet.ui.family.NewFamilyScreen
+import com.akenory.semsovet.ui.gifts.GiftReminderPlanner
 import com.akenory.semsovet.ui.gifts.GiftRoutes
 import com.akenory.semsovet.ui.gifts.GiftsTab
+import com.akenory.semsovet.ui.gifts.ShareOpener
+import com.akenory.semsovet.ui.login.LoginFlow
+import com.akenory.semsovet.ui.login.UpdateScreen
 import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
-import com.akenory.semsovet.ui.shop.ShopRoutes
-import com.akenory.semsovet.ui.shop.ShopTab
 import com.akenory.semsovet.ui.shell.AppShell
 import com.akenory.semsovet.ui.shell.TabIcons
 import com.akenory.semsovet.ui.shell.TopBar
 import com.akenory.semsovet.ui.shell.TwoPane
+import com.akenory.semsovet.ui.shop.ShopRoutes
+import com.akenory.semsovet.ui.shop.ShopTab
 import com.akenory.semsovet.ui.theme.Corners
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
-import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.TimeZone
 
 /**
  * Всё приложение — один экран Compose: его показывают MainActivity на Android и iosApp на iPhone.
@@ -159,7 +163,20 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
             else -> saved = home.name
         }
     }
-    AppShell(selected = tab, onSelect = { saved = it.name }, tabs = tabs) { shown ->
+    // Число на «Покупках» (шаг 3.4): сколько нужно купить во всех видимых списках.
+    val listIds = current?.family?.shopLists?.map { it.id }.orEmpty().ifEmpty { listOf(ShopLists.PRODUCTS) }
+    val shopFlow = remember(account.personId, current?.family?.id, listIds) {
+        session.shop.itemsOf(listIds).map { lists -> lists.values.sumOf { ShopItems.needCount(it) } }
+    }
+    val toBuy by shopFlow.collectAsState(0)
+    // Позвали снаружи — виджет «Продукты» открывает «Покупки».
+    val incoming by IncomingTabs.shared.tab.collectAsState()
+    LaunchedEffect(incoming) {
+        val wanted = incoming ?: return@LaunchedEffect
+        if (wanted in tabs) saved = wanted.name
+        IncomingTabs.shared.take()
+    }
+    AppShell(selected = tab, onSelect = { saved = it.name }, tabs = tabs, badges = if (Tab.SHOP in tabs) mapOf(Tab.SHOP to toBuy) else emptyMap()) { shown ->
         when (shown) {
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
             Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)
