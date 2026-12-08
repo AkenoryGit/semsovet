@@ -149,6 +149,7 @@ class ShopUiTest {
         onNodeWithTag(SHOP_SETTINGS_TAG).performClick()
         waitForText("Настройки списка")
         onNodeWithText("Удалить список").assertDoesNotExist()
-        onNodeWithText("Продукты").assertExists()
+        onNodeWithTag(shopListTag(dacha.id)).assertDoesNotExist()
+        onNodeWithTag(shopListTag(ShopLists.PRODUCTS)).assertExists()
     }
 }
