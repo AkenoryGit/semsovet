@@ -9,6 +9,7 @@ import com.akenory.semsovet.core.wire.DeviceInfo
 import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.WireJson
+import com.akenory.semsovet.data.sync.SyncStatus
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.gifts.GiftsRepo
 import com.akenory.semsovet.data.shop.ShopRepo
@@ -73,6 +74,36 @@ class Session(
     fun setReminders(on: Boolean) {
         box.write(REMINDERS, if (on) null else OFF)
         _reminders.value = on
+    }
+
+    internal val syncFlow = MutableStateFlow(SyncStatus.IDLE)
+
+    /** Что с обменом сейчас (`Syncer`): «Нет связи» — правки ждут и уйдут сами. */
+    val syncStatus: StateFlow<SyncStatus> = syncFlow.asStateFlow()
+
+    /** Для проверок экранов: обмен в тестах не запущен. */
+    fun reportSync(status: SyncStatus) {
+        syncFlow.value = status
+    }
+
+    private val _screenOn = MutableStateFlow(box.read(SCREEN_ON) != OFF)
+
+    /** «Экран не гаснет», пока открыты «Покупки» (03-shopping п. 3.4): на этом телефоне, включено по умолчанию. */
+    val screenOn: StateFlow<Boolean> = _screenOn.asStateFlow()
+
+    fun setScreenOn(on: Boolean) {
+        box.write(SCREEN_ON, if (on) null else OFF)
+        _screenOn.value = on
+    }
+
+    private val _shopDots = MutableStateFlow(box.read(SHOP_DOTS) != OFF)
+
+    /** Точки «кто добавил» на плитках (03-shopping п. 3.2): на этом телефоне, включены по умолчанию. */
+    val shopDots: StateFlow<Boolean> = _shopDots.asStateFlow()
+
+    fun setShopDots(on: Boolean) {
+        box.write(SHOP_DOTS, if (on) null else OFF)
+        _shopDots.value = on
     }
 
     /** Подарки (этап 2): желания, позже — тайное. */
@@ -233,6 +264,8 @@ class Session(
         /** Ключи в [SecretBox]. */
         const val TOKEN = "token"
         private const val REMINDERS = "reminders"
+        private const val SCREEN_ON = "screen_on"
+        private const val SHOP_DOTS = "shop_dots"
         private const val OFF = "off"
         const val ACCOUNT = "account"
         const val FAMILY = "family"

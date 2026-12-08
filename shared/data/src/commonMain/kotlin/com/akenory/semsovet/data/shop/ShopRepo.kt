@@ -4,6 +4,7 @@ import com.akenory.semsovet.core.shop.ShopItem
 import com.akenory.semsovet.core.shop.ShopItems
 import com.akenory.semsovet.core.shop.ShopListMeta
 import com.akenory.semsovet.core.shop.ShopListRecords
+import com.akenory.semsovet.core.shop.ShopTrips
 import com.akenory.semsovet.core.sync.Change
 import com.akenory.semsovet.core.sync.Scope
 import com.akenory.semsovet.data.account.Session
@@ -54,6 +55,10 @@ class ShopRepo internal constructor(private val session: Session) {
     }
 
     suspend fun delete(listId: String, id: String) = session.store().delete(Scope.shop(listId), ShopItems.ENTITY, id)
+
+    /** «Иду в магазин» (03-shopping п. 3.4): время нажатия [personId] — в запись списка, у всех, кто его видит. */
+    suspend fun goShopping(listId: String, personId: String, now: Long) =
+        session.store().edit(Scope.shop(listId), ShopListRecords.ENTITY, listId, mapOf(ShopTrips.field(personId) to now.toString()))
 
     /** Название, значок и порядок разделов списка; null — не менять. */
     suspend fun describe(listId: String, name: String? = null, icon: String? = null, sections: String? = null) {

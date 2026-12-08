@@ -30,11 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,11 +64,15 @@ import com.akenory.semsovet.core.shop.ShopListIcons
 import com.akenory.semsovet.core.shop.ShopListMeta
 import com.akenory.semsovet.core.shop.ShopListRecords
 import com.akenory.semsovet.core.shop.ShopLists
+import com.akenory.semsovet.core.shop.ShopLive
 import com.akenory.semsovet.core.shop.ShopSections
 import com.akenory.semsovet.core.shop.ShopSuggestion
+import com.akenory.semsovet.core.shop.ShopTrips
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.data.sync.SyncStatus
 import com.akenory.semsovet.ui.components.Icons
+import com.akenory.semsovet.ui.components.LocalPhone
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.SectionTitle
 import com.akenory.semsovet.ui.family.person
@@ -78,11 +85,14 @@ import com.akenory.semsovet.ui.theme.PersonColors
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Sizes
 import com.akenory.semsovet.ui.theme.Spacing
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val SHOP_ADD_TAG = "shop-add"
 const val SHOP_SETTINGS_TAG = "shop-settings"
 const val SHOP_NEW_LIST_TAG = "shop-new-list"
+const val SHOP_GO_TAG = "shop-go"
+const val SHOP_LIVE_TAG = "shop-live"
 
 fun shopTileTag(id: String) = "shop-tile-$id"
 
@@ -145,9 +155,37 @@ fun ShopTab(session: Session, account: Account, route: String, onRoute: (String)
     val listId = ShopRoutes.list(route).takeIf { it in listIds } ?: listIds.first()
     val meta = metas[listId] ?: ShopListRecords.parse(listId, null)
     val listItems = items[listId].orEmpty()
-    // Точка «кто добавил» — цветом человека, по порядку вступления в семью, как аватар.
-    val colorOf: (String?) -> Color? = { id -> members.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { PersonColors[it % PersonColors.size] } }
+    val dots by session.shopDots.collectAsState()
+    val screenOn by session.screenOn.collectAsState()
+    val sync by session.syncStatus.collectAsState()
+    // Точка «кто добавил» — цветом человека, по порядку вступления в семью, как аватар; можно выключить.
+    val colorOf: (String?) -> Color? = { id ->
+        members.indexOfFirst { it.id == id }.takeIf { it >= 0 && dots }?.let { PersonColors[it % PersonColors.size] }
+    }
     val nameOf: (String?) -> String? = { id -> members.firstOrNull { it.id == id }?.name }
+    val phone = LocalPhone.current
+    // Экран не гаснет, пока открыты «Покупки» (03-shopping п. 3.4).
+    DisposableEffect(screenOn) {
+        phone.keepScreenOn(screenOn)
+        onDispose { phone.keepScreenOn(false) }
+    }
+    // Живая полоска: список изменил другой, пока он открыт, — «Аня · добавлено: сметана, 15 %» на 4 секунды.
+    var live by remember { mutableStateOf<String?>(null) }
+    val names by rememberUpdatedState(members.associate { it.id to it.name })
+    LaunchedEffect(listId, familyKey) {
+        live = null
+        var previous: List<ShopItem>? = null
+        session.shop.items(listId).collect { now ->
+            previous?.let { ShopLive.note(it, now, account.personId) { id -> names[id] } }?.let { live = it }
+            previous = now
+        }
+    }
+    LaunchedEffect(live) {
+        if (live != null) {
+            delay(LIVE_MS)
+            live = null
+        }
+    }
 
     var text by rememberSaveable(listId) { mutableStateOf("") }
     val scroll = remember(listId) { ScrollState(0) }
@@ -211,31 +249,39 @@ fun ShopTab(session: Session, account: Account, route: String, onRoute: (String)
             if (open && !wide) {
                 Opened(back = true)
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().padding(end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                        TopBar("Покупки", Modifier.weight(1f))
-                        BarButton(Icons.Sliders, "Настройки списка", Modifier.testTag(SHOP_SETTINGS_TAG), selected = wide && open) {
-                            onRoute(if (open) listId else ShopRoutes.settings(listId))
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().padding(end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                            TopBar("Покупки", Modifier.weight(1f))
+                            val now = clock()
+                            if (ShopTrips.canGo(meta, account.personId, now)) {
+                                GoButton { scope.launch { session.shop.goShopping(listId, account.personId, clock()) } }
+                            }
+                            BarButton(Icons.Sliders, "Настройки списка", Modifier.testTag(SHOP_SETTINGS_TAG), selected = wide && open) {
+                                onRoute(if (open) listId else ShopRoutes.settings(listId))
+                            }
+                        }
+                        ListChips(listIds, metas, items, listId, canAdd = me != null && ShopLists.create(me.person(), infos.size) == null,
+                            onSelect = { onRoute(if (wide && open) ShopRoutes.settings(it) else it) },
+                            onNew = {
+                                sheets.show {
+                                    NewListSheet(session, account.personId, members, infos.size) { onRoute(it) }
+                                }
+                            },
+                        )
+                        StoreBanners(meta, account.personId, clock(), offline = sync == SyncStatus.OFFLINE, nameOf = nameOf)
+                        AddField(text, onChange = { text = it }, onDone = ::addTyped, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.s))
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                                .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.l),
+                        ) {
+                            if (suggestions.isNotEmpty()) Suggestions(suggestions) { add(it.name, it.note, it.section) }
+                            NeedTiles(listItems, meta, tiles)
+                            if (!wide) RecentTiles(listItems, tiles)
                         }
                     }
-                    ListChips(listIds, metas, items, listId, canAdd = me != null && ShopLists.create(me.person(), infos.size) == null,
-                        onSelect = { onRoute(if (wide && open) ShopRoutes.settings(it) else it) },
-                        onNew = {
-                            sheets.show {
-                                NewListSheet(session, account.personId, members, infos.size) { onRoute(it) }
-                            }
-                        },
-                    )
-                    AddField(text, onChange = { text = it }, onDone = ::addTyped, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.s))
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-                            .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.l),
-                    ) {
-                        if (suggestions.isNotEmpty()) Suggestions(suggestions) { add(it.name, it.note, it.section) }
-                        NeedTiles(listItems, meta, tiles)
-                        if (!wide) RecentTiles(listItems, tiles)
-                    }
+                    live?.let { LiveStrip(it, Modifier.align(Alignment.BottomCenter).padding(Spacing.l)) }
                 }
             }
         },
@@ -489,6 +535,68 @@ private fun Suggestions(list: List<ShopSuggestion>, onPick: (ShopSuggestion) -> 
                 Icon(Icons.Plus, contentDescription = null, tint = colors.kumachText, modifier = Modifier.size(22.dp))
             }
         }
+    }
+}
+
+private const val LIVE_MS = 4_000L
+
+/** «Иду в магазин» (макет 0.6): обычная кнопка в верхней панели, не красная — красное на экране плитки. */
+@Composable
+private fun GoButton(onClick: () -> Unit) {
+    val colors = SemsovetTheme.colors
+    Box(
+        Modifier.heightIn(min = Sizes.touch).testTag(SHOP_GO_TAG).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.heightIn(min = 40.dp).clip(Corners.pill).border(1.5.dp, colors.outline, Corners.pill).padding(start = Spacing.m, end = Spacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            Icon(Icons.Bag, contentDescription = null, tint = colors.ink, modifier = Modifier.size(18.dp))
+            Text("Иду в магазин", style = SemsovetTheme.type.labelMedium, color = colors.ink, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Плашки над полем (макеты 0.6): нет связи — отмечать можно, всё уйдёт само; сам нажал «Иду в магазин» — семья
+ * видит; другой в магазине — «Аня в магазине — добавьте, что нужно».
+ */
+@Composable
+private fun StoreBanners(meta: ShopListMeta, me: String, now: Long, offline: Boolean, nameOf: (String?) -> String?) {
+    val shoppers = ShopTrips.shoppers(meta, me, now).mapNotNull(nameOf)
+    val lines = buildList {
+        if (offline) add("Нет связи. Отмечайте как обычно — отправим, когда появится сеть." to Icons.CloudOff)
+        if (!ShopTrips.canGo(meta, me, now)) add("Семья видит, что вы в магазине" to Icons.Bag)
+        if (shoppers.isNotEmpty()) add("${shoppers.joinToString(" и ")} в магазине — добавьте, что нужно" to Icons.Bag)
+    }
+    if (lines.isEmpty()) return
+    val colors = SemsovetTheme.colors
+    Column(Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        lines.forEach { (text, icon) ->
+            Row(
+                Modifier.fillMaxWidth().clip(Corners.field).background(colors.blush).heightIn(min = 48.dp).padding(horizontal = Spacing.l, vertical = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.kumachText, modifier = Modifier.size(20.dp))
+                Text(text, style = SemsovetTheme.type.bodySmall, color = colors.ink)
+            }
+        }
+    }
+}
+
+/** Живая отметка другого человека (макет 0.6): короткая тёмная полоска снизу. */
+@Composable
+private fun LiveStrip(text: String, modifier: Modifier = Modifier) {
+    val colors = SemsovetTheme.colors
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(Corners.field).background(colors.ink).testTag(SHOP_LIVE_TAG)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, style = SemsovetTheme.type.bodyMedium, color = colors.onInk)
     }
 }
 

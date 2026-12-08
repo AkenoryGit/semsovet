@@ -46,6 +46,7 @@ object Icons {
     val Bag = outline("Иду в магазин", "M5 8h14l-1 12H6z", "M9 10V7a3 3 0 0 1 6 0v3")
     val Minus = outline("Меньше", "M5 12h14")
     val Trash = outline("Удалить", "M5 7h14M10 7V4.5h4V7M6.5 7l1 13h9l1-13")
+    val CloudOff = outline("Нет связи", "M3 3l18 18", "M7 18h10.5M20.3 15.6A4 4 0 0 0 17 9.5a6 6 0 0 0-8.6-3.4M5.6 8.4A4.5 4.5 0 0 0 7 18")
     val Bell = outline("Напоминания", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0")
     val Link = outline("Ссылка", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
 

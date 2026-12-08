@@ -39,7 +39,7 @@ class ShopItemsTest {
         assertFalse(bought.need)
         assertEquals(1_000, bought.boughtAt)
         // Только изменённые поля уходят обменом.
-        assertEquals(mapOf(ShopItems.NEED to "false", ShopItems.BOUGHT_AT to "1000"), ShopItems.changes(milk, bought))
+        assertEquals(mapOf(ShopItems.NEED to "false", ShopItems.BOUGHT_AT to "1000", ShopItems.BOUGHT_BY to "pasha"), ShopItems.changes(milk, bought))
         val again = ShopItems.toggle(bought, me = "pasha", now = 2_000)
         assertTrue(again.need)
         assertEquals("pasha", again.addedBy)
@@ -52,7 +52,7 @@ class ShopItemsTest {
 
     @Test
     fun fieldsRoundTrip() {
-        val cheese = ShopItem("i1", "Сыр", "dairy", note = "вот такой", count = 2, need = false, boughtAt = 5, addedBy = "pasha", askedBy = "anya")
+        val cheese = ShopItem("i1", "Сыр", "dairy", note = "вот такой", count = 2, need = false, boughtAt = 5, addedBy = "pasha", askedBy = "anya", boughtBy = "anya")
         assertEquals(cheese, ShopItems.parse("i1", ShopItems.fields(cheese)))
         assertEquals("вот такой · 2 шт", cheese.detail)
         val bare = ShopItems.parse("i2", mapOf(ShopItems.NAME to "Хлеб", ShopItems.SECTION to "nowhere"))

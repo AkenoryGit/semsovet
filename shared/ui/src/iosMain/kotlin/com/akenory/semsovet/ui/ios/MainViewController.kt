@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
 import platform.UIKit.popoverPresentationController
@@ -68,6 +69,10 @@ private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
     override fun photoFrom(bytes: ByteArray, onReady: (Photo?) -> Unit) = photos.from(bytes, onReady)
 
     override fun remind(alarms: List<Alarm>) = IosReminders.schedule(alarms)
+
+    override fun keepScreenOn(on: Boolean) {
+        UIApplication.sharedApplication.idleTimerDisabled = on
+    }
 
     override fun share(text: String) {
         val owner = controller ?: return

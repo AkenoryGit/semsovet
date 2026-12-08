@@ -30,6 +30,9 @@ interface PhoneActions {
 
     /** Напоминания о поводах (шаг 2.9): заменить все поставленные раньше этими; пустой список — снять все. */
     fun remind(alarms: List<Alarm>)
+
+    /** «Экран не гаснет» (шаг 3.3): пока открыты «Покупки» и включена настройка. */
+    fun keepScreenOn(on: Boolean) {}
 }
 
 /** Напоминание для платформы: [at] — миллисекунды UTC, [id] — тот же при пересчёте. */
@@ -125,6 +128,14 @@ class NoPhoneActions : PhoneActions {
 
     override fun remind(alarms: List<Alarm>) {
         this.alarms = alarms
+    }
+
+    /** Держится ли сейчас экран включённым. */
+    var screenOn = false
+        private set
+
+    override fun keepScreenOn(on: Boolean) {
+        screenOn = on
     }
 }
 

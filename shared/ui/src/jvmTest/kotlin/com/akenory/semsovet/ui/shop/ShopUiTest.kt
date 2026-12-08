@@ -17,9 +17,11 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.core.shop.ShopItem
 import com.akenory.semsovet.core.shop.ShopItems
 import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.data.net.addMember
+import com.akenory.semsovet.data.sync.SyncStatus
 import com.akenory.semsovet.ui.TestPhone
 import com.akenory.semsovet.ui.Unfolded
 import com.akenory.semsovet.ui.components.SHEET_TAG
@@ -207,5 +209,57 @@ class ShopUiTest {
         val missing = com.akenory.semsovet.core.shop.ShopCatalog.all.mapNotNull { it.icon }.filter { ProductIcons.of(it) == null }
         assertTrue(missing.isEmpty(), "нет значков: $missing")
         assertNull(ProductIcons.of(null))
+    }
+
+    /** В магазине (шаг 3.3): экран не гаснет, «Иду в магазин», чужой поход, живая полоска, нет связи, настройки. */
+    @Test
+    fun inStore() = runComposeUiTest {
+        val phone = TestPhone()
+        val anya = phone.server.addMember(phone.home!!, "Аня", email = "anya@example.com")
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(phone.actions.screenOn)
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
+        waitForText("Напишите выше, что купить: «молоко 2», «хлеб»")
+        waitUntil(timeoutMillis = 5_000) { phone.actions.screenOn }
+
+        // «Иду в магазин»: кнопка прячется на час, сверху — плашка.
+        onNodeWithTag(SHOP_GO_TAG).performClick()
+        waitForText("Семья видит, что вы в магазине")
+        onNodeWithTag(SHOP_GO_TAG).assertDoesNotExist()
+        val meta = runBlocking { phone.session.shop.lists(listOf(ShopLists.PRODUCTS)).first() }.getValue(ShopLists.PRODUCTS)
+        assertTrue(phone.home.ownerId in meta.going)
+
+        // Аня пошла в магазин — плашка у Паши.
+        runBlocking { phone.session.shop.goShopping(ShopLists.PRODUCTS, anya.id, phone.server.now) }
+        waitForText("Аня в магазине — добавьте, что нужно")
+
+        // Аня добавила сметану — живая полоска (время ведёт тест: полоска живёт 4 секунды).
+        mainClock.autoAdvance = false
+        runBlocking {
+            phone.session.shop.save(ShopLists.PRODUCTS, null, ShopItem(ShopItems.idFor("Сметана"), "Сметана", "dairy", note = "15 %", addedBy = anya.id))
+        }
+        var seen = false
+        repeat(60) {
+            if (!seen) {
+                mainClock.advanceTimeByFrame()
+                seen = onAllNodes(hasText("Аня · добавлено: сметана, 15 %")).fetchSemanticsNodes().isNotEmpty()
+                if (!seen) Thread.sleep(25)
+            }
+        }
+        assertTrue(seen)
+        mainClock.autoAdvance = true
+
+        // Нет связи — плашка, отмечать можно как обычно.
+        phone.session.reportSync(SyncStatus.OFFLINE)
+        waitForText("Нет связи. Отмечайте как обычно — отправим, когда появится сеть.")
+
+        // На этом телефоне: экран может гаснуть, точек нет.
+        onNodeWithTag(SHOP_SETTINGS_TAG).performClick()
+        waitForText("На этом телефоне")
+        onNodeWithTag(SCREEN_ON_TAG).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { !phone.actions.screenOn }
+        onNodeWithTag(DOTS_TAG).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { !phone.session.shopDots.value }
     }
 }

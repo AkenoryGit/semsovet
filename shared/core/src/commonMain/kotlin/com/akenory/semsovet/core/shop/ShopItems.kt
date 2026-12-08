@@ -44,7 +44,7 @@ object ShopSections {
 /**
  * Товар списка: запись `shop_item` в области `shop:<список>`. [need] — нужно купить (плитка Кумачом), иначе — куплено
  * в [boughtAt] и лежит в «Недавно купленном». [note] — уточнение мелко («3,2 %», «2 шт»), [count] — сколько,
- * [addedBy] — чья точка на плитке, [askedBy] — кто просил.
+ * [addedBy] — чья точка на плитке, [askedBy] — кто просил, [boughtBy] — кто отметил купленным (для живой полоски).
  */
 data class ShopItem(
     val id: String,
@@ -56,6 +56,7 @@ data class ShopItem(
     val boughtAt: Long = 0,
     val addedBy: String? = null,
     val askedBy: String? = null,
+    val boughtBy: String? = null,
 ) {
     /** Что написать на плитке под названием: уточнение и «2 шт», если больше одного. */
     val detail: String get() = listOfNotNull(note.takeIf { it.isNotEmpty() }, if (count > 1) "$count шт" else null).joinToString(" · ")
@@ -74,6 +75,7 @@ object ShopItems {
     const val BOUGHT_AT = "bought_at"
     const val ADDED_BY = "added_by"
     const val ASKED_BY = "asked_by"
+    const val BOUGHT_BY = "bought_by"
 
     /** «Недавно купленное» — последние 30 (03-shopping п. 3.2). */
     const val RECENT_MAX = 30
@@ -91,6 +93,7 @@ object ShopItems {
         boughtAt = fields[BOUGHT_AT]?.toLongOrNull() ?: 0,
         addedBy = fields[ADDED_BY]?.takeIf { it.isNotBlank() },
         askedBy = fields[ASKED_BY]?.takeIf { it.isNotBlank() },
+        boughtBy = fields[BOUGHT_BY]?.takeIf { it.isNotBlank() },
     )
 
     fun fields(item: ShopItem): Map<String, String?> = mapOf(
@@ -102,6 +105,7 @@ object ShopItems {
         BOUGHT_AT to item.boughtAt.takeIf { it > 0 }?.toString(),
         ADDED_BY to item.addedBy,
         ASKED_BY to item.askedBy,
+        BOUGHT_BY to item.boughtBy,
     )
 
     /** Только изменённые поля: двое отметили разное в одном товаре — не спорят. */
@@ -156,7 +160,7 @@ object ShopItems {
 
     /** Нажали на плитку: нужное — куплено сейчас, купленное — снова нужно (тем, кто нажал). */
     fun toggle(item: ShopItem, me: String, now: Long): ShopItem =
-        if (item.need) item.copy(need = false, boughtAt = now) else item.copy(need = true, addedBy = me)
+        if (item.need) item.copy(need = false, boughtAt = now, boughtBy = me) else item.copy(need = true, addedBy = me)
 
     /** «Нужно купить» — по разделам в порядке [order], внутри раздела — по алфавиту; пустых разделов нет. */
     fun groups(items: List<ShopItem>, order: List<ShopSection> = ShopSections.ALL): List<ShopGroup> {
@@ -174,8 +178,17 @@ object ShopItems {
     fun needCount(items: List<ShopItem>): Int = items.count { it.need }
 }
 
-/** Название и значок списка: запись `shop_list` в его области, id записи — id списка. */
-data class ShopListMeta(val id: String, val name: String, val icon: String = ShopListIcons.CART, val sections: String? = null)
+/**
+ * Название и значок списка: запись `shop_list` в его области, id записи — id списка. [going] — кто и когда нажал
+ * «Иду в магазин» (человек → миллисекунды UTC, `ShopTrips`).
+ */
+data class ShopListMeta(
+    val id: String,
+    val name: String,
+    val icon: String = ShopListIcons.CART,
+    val sections: String? = null,
+    val going: Map<String, Long> = emptyMap(),
+)
 
 object ShopListIcons {
     const val CART = "cart"
@@ -200,6 +213,10 @@ object ShopListRecords {
         name = fields?.get(NAME)?.takeIf { it.isNotBlank() } ?: if (id == ShopLists.PRODUCTS) ShopLists.PRODUCTS_NAME else "Список",
         icon = fields?.get(ICON)?.takeIf { it in ShopListIcons.ALL } ?: ShopListIcons.CART,
         sections = fields?.get(SECTIONS)?.takeIf { it.isNotBlank() },
+        going = fields.orEmpty().mapNotNull { (field, value) ->
+            if (!field.startsWith(ShopTrips.FIELD)) return@mapNotNull null
+            value?.toLongOrNull()?.let { field.removePrefix(ShopTrips.FIELD) to it }
+        }.toMap(),
     )
 
     /** Название списка: без лишних пробелов, 1–[NAME_MAX] знаков; пустое — null. */

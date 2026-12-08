@@ -84,7 +84,8 @@ enum class SyncStatus {
  * Приложение свёрнуто — [stop]: сокет закрывается, а будит телефон тихий пуш (шаг 1.9б).
  */
 class Syncer(private val session: Session, private val scope: CoroutineScope) {
-    private val _status = MutableStateFlow(SyncStatus.IDLE)
+    // Состояние обмена живёт в сессии: экраны читают его оттуда (строка «Нет связи» в «Покупках», шаг 3.3).
+    private val _status = session.syncFlow
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
     private val wake = Channel<Unit>(Channel.CONFLATED)

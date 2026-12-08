@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,6 +75,7 @@ import com.akenory.semsovet.ui.components.ListRow
 import com.akenory.semsovet.ui.components.LocalSheets
 import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.RowIcon
+import com.akenory.semsovet.ui.components.SectionTitle
 import com.akenory.semsovet.ui.components.TextAction
 import com.akenory.semsovet.ui.components.TextInput
 import com.akenory.semsovet.ui.family.SheetError
@@ -92,6 +94,8 @@ const val LIST_NAME_TAG = "shop-list-name"
 const val LIST_RENAME_TAG = "shop-list-rename"
 const val LIST_MEMBERS_TAG = "shop-list-members"
 const val LIST_ORDER_TAG = "shop-list-order"
+const val SCREEN_ON_TAG = "shop-screen-on"
+const val DOTS_TAG = "shop-dots"
 
 fun memberSwitchTag(id: String) = "shop-member-$id"
 
@@ -291,7 +295,7 @@ private fun MembersPicker(members: List<MemberInfo>, eligible: List<MemberInfo>,
 
 /**
  * Настройки списка (03-shopping п. 3.1): название и значок, кто видит, порядок разделов, удалить (кроме
- * «Продуктов»). «Экран не гаснет» и точки «кто добавил» появятся здесь в шаге 3.3.
+ * «Продуктов»); «Экран не гаснет» и точки «кто добавил» — на этом телефоне.
  */
 @Composable
 internal fun ListSettingsScreen(
@@ -341,6 +345,26 @@ internal fun ListSettingsScreen(
                     leading = { RowIcon(Icons.Grip) },
                     modifier = Modifier.testTag(LIST_ORDER_TAG),
                     onClick = onOrder,
+                )
+            }
+            // Эти две — на этом телефоне, для всех списков (03-shopping п. 3.2, 3.4).
+            val screenOn by session.screenOn.collectAsState()
+            val dots by session.shopDots.collectAsState()
+            SectionTitle("На этом телефоне")
+            Group {
+                ListRow(
+                    "Экран не гаснет", "Пока открыты «Покупки»",
+                    leading = { RowIcon(Icons.Phone) },
+                    modifier = Modifier.testTag(SCREEN_ON_TAG),
+                    onClick = { session.setScreenOn(!screenOn) },
+                    trailing = { SwitchMark(screenOn) },
+                )
+                ListRow(
+                    "Точки «кто добавил»", "Цвет человека в углу плитки",
+                    leading = { RowIcon(Icons.User) },
+                    modifier = Modifier.testTag(DOTS_TAG),
+                    onClick = { session.setShopDots(!dots) },
+                    trailing = { SwitchMark(dots) },
                 )
             }
             SheetError(call.error)

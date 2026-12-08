@@ -13,6 +13,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import com.akenory.semsovet.ui.components.IncomingShares
 import com.akenory.semsovet.ui.components.SharedItem
 import java.nio.ByteBuffer
@@ -123,6 +124,11 @@ class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
 
     // Уведомления на Android 13+ — с разрешения; спрашиваем один раз, когда есть что напомнить (шаг 2.9).
     private val notifications = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun keepScreenOn(on: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        activity.runOnUiThread { if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag) }
+    }
 
     override fun remind(alarms: List<Alarm>) {
         AndroidReminders.schedule(activity, alarms)
