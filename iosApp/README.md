@@ -4,7 +4,7 @@
 
 | Файл | Что |
 | --- | --- |
-| `iosApp.xcodeproj` | Проект Xcode: цель `iosApp` (пакет `com.akenory.semsovet`, имя на экране — «Семсовет») и расширение `ShareExtension` |
+| `iosApp.xcodeproj` | Проект Xcode: цель `iosApp` (пакет `com.akenory.semsovet`, имя на экране — «Семсовет»), расширение `ShareExtension` и виджет `ProductsWidget` |
 | `Configuration/Config.xcconfig` | Пакет, команда Apple (`TEAM_ID`), версия |
 | `Configuration/ExportOptions.plist` | Выгрузка в App Store Connect (TestFlight) |
 | `iosApp/iOSApp.swift` | Запуск приложения |
@@ -12,6 +12,7 @@
 | `iosApp/Info.plist`, `PrivacyInfo.xcprivacy` | Русский язык, только портрет, без своего шифрования; манифест приватности App Store |
 | `iosApp/iosApp.entitlements` | Группа приложений `group.com.akenory.semsovet` — общая папка с расширением «Поделиться» (шаг 2.8а), позже — с виджетом |
 | `ShareExtension/` | «Поделиться → Семсовет» (шаг 2.8а): цель `ShareExtension` (пакет `com.akenory.semsovet.share`), `ShareViewController.swift` кладёт ссылку, текст или до пяти картинок в папку `share` группы приложений и открывает `semsovet://share`; приложение забирает папку (`IosShares.kt`) и показывает шторку «В мой список». Своих экранов нет; не открылось приложение — «Готово», присланное заберётся при следующем открытии |
+| `ProductsWidget/` | Виджет «Продукты» (шаг 3.4а): цель `ProductsWidget` (пакет `com.akenory.semsovet.widget`, WidgetKit). Приложение пишет снимок «нужно купить» в `widget/products.json` группы приложений (`IosWidget.kt`) и просит перерисовать виджет (`WidgetReloader` в `ContentView.swift`); с iOS 17 нажатие по плитке дописывает id в `widget/bought`, приложение отметит товар «куплено» при открытии |
 | `iosApp/Assets.xcassets` | Значок «7Я» (копия `docs/design/icon/7ya/ios/AppIcon.appiconset`, сборка проверяет, что совпадает) и цвет заставки (фон темы: светлый и тёмный) |
 
 Kotlin-часть для Swift — `shared/ui/src/iosMain/.../ui/ios/MainViewController.kt`. Вход, обмен с сервером и уведомления добавят шаги 1.7–1.9 (там же появятся entitlements для пушей).
@@ -37,4 +38,4 @@ Workflow «iPhone» (`.github/workflows/ios.yml`) на машине Mac GitHub:
 
 **Не ставится на iPhone** («Эта программа бета-тестирования сейчас не принимает новых тестировщиков» и т. п.) — Actions → «TestFlight: проверка» → Run workflow (`.github/workflows/testflight.yml`). Она только читает App Store Connect по тому же ключу и пишет в Summary: сборки и их состояние, группы и сборки в них, людей и непринятые приглашения — и что поправить. Имён, почт и названий групп (кроме «Семьи») не печатает: журнал открытый. Частые причины: человек открыл открытую ссылку **внешней** группы, где ещё нет сборки (внешним её сначала проверяет Apple, а проверяющему нужен вход в приложение — для семьи это лишнее); человек во внутренней группе «Семья», но не нажал «View in TestFlight» в письме-приглашении; человек ещё не принял приглашение в App Store Connect.
 
-**Группа приложений** (шаг 2.8а). Приложение и расширение «Поделиться» подписаны с группой `group.com.akenory.semsovet`: подпись по ключу API сама заводит её у Apple и добавляет в профили. Если архив упадёт с ошибкой про App Group — завести её руками: developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → App Groups → «+» → `group.com.akenory.semsovet` и перезапустить «iPhone» (отметка «iPhone: ошибка» подскажет то же).
+**Группа приложений** (шаги 2.8а и 3.4а). Приложение, расширение «Поделиться» и виджет подписаны с группой `group.com.akenory.semsovet`: подпись по ключу API сама заводит её у Apple и добавляет в профили. Если архив упадёт с ошибкой про App Group — завести её руками: developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → App Groups → «+» → `group.com.akenory.semsovet` и перезапустить «iPhone» (отметка «iPhone: ошибка» подскажет то же).

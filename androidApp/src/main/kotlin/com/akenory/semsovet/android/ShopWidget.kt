@@ -40,7 +40,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.akenory.semsovet.core.shop.ShopItems
 import com.akenory.semsovet.core.shop.ShopLists
-import com.akenory.semsovet.core.shop.ShopSections
+import com.akenory.semsovet.core.shop.ShopWidgetData
 import com.akenory.semsovet.data.account.SessionState
 import kotlinx.coroutines.flow.first
 
@@ -67,8 +67,8 @@ class ShopWidget : GlanceAppWidget() {
         val shop = app.session.shop
         val meta = shop.lists(listOf(ShopLists.PRODUCTS)).first()[ShopLists.PRODUCTS]
         val items = shop.items(ShopLists.PRODUCTS).first()
-        val need = ShopItems.groups(items, ShopSections.order(meta?.sections)).flatMap { it.items }
-        return State(meta?.name ?: ShopLists.PRODUCTS_NAME, need.map { it.id to it.name })
+        val snapshot = ShopWidgetData.snapshot(meta, items)
+        return State(snapshot.title, snapshot.items.map { it.id to it.name })
     }
 
     @Composable

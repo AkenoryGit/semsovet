@@ -2,6 +2,7 @@ import AVFoundation
 import SwiftUI
 import UIKit
 import VisionKit
+import WidgetKit
 import SemsovetUI
 
 /// Окно UIKit с экранами Compose Multiplatform. Камеру для QR-кодов даёт Swift: VisionKit из Kotlin не виден.
@@ -18,9 +19,15 @@ struct ComposeView: UIViewControllerRepresentable {
 /// Экраны — на весь экран, под полосой состояния и полоской жестов: отступы считает оболочка Compose.
 /// Ссылка semsovet://i/<код> со страницы приглашения (шаг 1.8б) уходит в Kotlin — приложение разберёт её само.
 /// Обмен с сервером (шаг 1.9а) — пока приложение на экране: `scenePhase` включает и выключает его в Kotlin.
+/// semsovet://share — «Поделиться» (2.8а), semsovet://shop — виджет «Продукты» (3.4а): их тоже разбирает Kotlin.
 struct ContentView: View {
     private let scanner = QrCamera()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        // Виджет «Продукты» (шаг 3.4а): Kotlin пишет снимок списка и просит перерисовать виджет (повторный вызов не страшен).
+        MainViewControllerKt.watchWidget(reload: WidgetReloader())
+    }
 
     var body: some View {
         ComposeView(scanner: scanner)
@@ -28,6 +35,13 @@ struct ContentView: View {
             .onOpenURL { url in MainViewControllerKt.openLink(url: url.absoluteString) }
             .onAppear { MainViewControllerKt.appActive(active: true) }
             .onChange(of: scenePhase) { phase in MainViewControllerKt.appActive(active: phase == .active) }
+    }
+}
+
+/// Перерисовать виджет «Продукты»: `WidgetCenter` из Kotlin не виден.
+final class WidgetReloader: NSObject, WidgetReload {
+    func reload() {
+        WidgetCenter.shared.reloadTimelines(ofKind: "Products")
     }
 }
 

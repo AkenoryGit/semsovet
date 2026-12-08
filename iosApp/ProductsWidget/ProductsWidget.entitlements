@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Общая папка приложения, расширения «Поделиться» (шаг 2.8а) и виджета «Продукты» (шаг 3.4а). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.akenory.semsovet</string>
+	</array>
+</dict>
+</plist>
