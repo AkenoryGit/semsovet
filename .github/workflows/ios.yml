@@ -165,6 +165,9 @@ jobs:
             if grep -q "maximum number of certificates" ios-log.txt 2>/dev/null; then
               ERRORS="Лимит сертификатов разработчика: отзовите старые «Apple Development» на developer.apple.com → Certificates и перезапустите сборку."$'\n'"$ERRORS"
             fi
+            if grep -qiE "app group|application-groups" ios-log.txt 2>/dev/null; then
+              ERRORS="Подписи не хватает группы приложений (шаг 2.8а, «Поделиться»): developer.apple.com → Identifiers → App Groups → «+» → group.com.akenory.semsovet, затем перезапустить «iPhone» (iosApp/README.md)."$'\n'"$ERRORS"
+            fi
             if grep -q "Cloud signing permission error" ios-log.txt 2>/dev/null; then
               # Key ID — не секрет (он открыто идёт в заголовке каждого запроса к Apple); последние 4 знака — чтобы
               # сверить, какой ключ на самом деле в секретах, со списком ключей в App Store Connect.

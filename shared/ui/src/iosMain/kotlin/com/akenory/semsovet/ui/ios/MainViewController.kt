@@ -28,7 +28,15 @@ private val session: Session by lazy { iosSession() }
 private val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
 
 /** Приложение на экране или свёрнуто (SwiftUI `scenePhase`): обмен и «есть новое» — только на экране. */
-fun appActive(active: Boolean) = if (active) syncer.start() else syncer.stop()
+fun appActive(active: Boolean) {
+    if (active) {
+        syncer.start()
+        // «Поделиться → Семсовет» (шаг 2.8а): расширение не смогло открыть приложение — забрать присланное сейчас.
+        IosShares.take()
+    } else {
+        syncer.stop()
+    }
+}
 
 /**
  * Всё приложение — те же экраны Compose, что на Android, на весь экран iPhone. Системной «Назад» на iPhone нет:
@@ -41,8 +49,8 @@ fun MainViewController(scanner: QrScanner?): UIViewController {
     }.also { phone.controller = it }
 }
 
-/** Открыли `semsovet://…` (SwiftUI `onOpenURL`, шаг 1.8б): приложение разберёт ссылку само. */
-fun openLink(url: String) = IncomingLinks.shared.open(url)
+/** Открыли `semsovet://…` (SwiftUI `onOpenURL`, шаг 1.8б): приложение разберёт ссылку само; `semsovet://share` — «Поделиться» (2.8а). */
+fun openLink(url: String) = if (url.startsWith(IosShares.LINK)) IosShares.take() else IncomingLinks.shared.open(url)
 
 /** Камера для QR-кодов — на Swift (VisionKit `DataScannerViewController` из Kotlin не виден): iosApp/ContentView.swift. */
 interface QrScanner {

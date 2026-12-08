@@ -96,6 +96,12 @@ internal class IosPhotos {
         onMain { onReady(photo) }
     }
 
+    /** Картинки из «Поделиться» (шаг 2.8а, файлы из общей папки группы) — сжать так же, как фото из галереи. */
+    fun fromFiles(paths: List<String>, onReady: (List<Photo>) -> Unit) = inBackground {
+        val list = paths.mapNotNull { path -> UIImage.imageWithContentsOfFile(path)?.let(::photo) }
+        onMain { onReady(list) }
+    }
+
     private fun photo(image: UIImage): Photo? {
         val full = image.jpeg(FileRules.PHOTO_PX) ?: return null
         val thumb = image.jpeg(FileRules.THUMB_PX) ?: return null
@@ -139,7 +145,7 @@ private fun UIImage.jpeg(max: Int): ByteArray? {
     return UIImageJPEGRepresentation(resized, FileRules.JPEG_QUALITY / 100.0)?.toByteArray()
 }
 
-private fun NSData.toByteArray(): ByteArray {
+internal fun NSData.toByteArray(): ByteArray {
     val out = ByteArray(length.toInt())
     if (out.isNotEmpty()) out.usePinned { memcpy(it.addressOf(0), bytes, length) }
     return out
