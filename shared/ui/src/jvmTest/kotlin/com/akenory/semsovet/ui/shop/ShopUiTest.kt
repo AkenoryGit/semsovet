@@ -1,0 +1,154 @@
+package com.akenory.semsovet.ui.shop
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runComposeUiTest
+import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.core.shop.ShopItems
+import com.akenory.semsovet.core.shop.ShopLists
+import com.akenory.semsovet.data.net.addMember
+import com.akenory.semsovet.ui.TestPhone
+import com.akenory.semsovet.ui.Unfolded
+import com.akenory.semsovet.ui.components.SHEET_TAG
+import com.akenory.semsovet.ui.shell.TAB_BAR_TAG
+import com.akenory.semsovet.ui.shell.tabTag
+import com.akenory.semsovet.ui.showApp
+import com.akenory.semsovet.ui.waitForText
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Вкладка «Покупки» (шаг 3.1а, 03-shopping п. 3.1–3.2): добавить, отметить, уточнить, новый список и его настройки. */
+@OptIn(ExperimentalTestApi::class)
+class ShopUiTest {
+    private fun items(phone: TestPhone, list: String = ShopLists.PRODUCTS) = runBlocking { phone.session.shop.items(list).first() }
+
+    @Test
+    fun addMarkAndRefine() = runComposeUiTest {
+        val phone = TestPhone()
+        val anya = phone.server.addMember(phone.home!!, "Аня", email = "anya@example.com")
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
+        waitForText("Напишите выше, что купить: «молоко 2», «хлеб»")
+
+        // «молоко 2» — «Молоко» с уточнением «2»; поле очищается.
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("молоко 2")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        val milk = ShopItems.idFor("Молоко")
+        waitUntil(timeoutMillis = 5_000) { items(phone).any { it.id == milk } }
+        waitForText("Продукты · 1")
+        onNodeWithTag(shopTileTag(milk)).assertExists()
+        onNodeWithText("Другое").assertExists()
+        assertEquals("2", items(phone).single().note)
+
+        // Нажали — куплено: плитка ушла в «Недавно купленное», число на чипе пропало.
+        onNodeWithTag(shopTileTag(milk)).performClick()
+        waitForText("Недавно купленное")
+        onNodeWithText("Всё куплено").assertExists()
+        assertFalse(items(phone).single().need)
+
+        // Снова «молоко» — тот же товар снова нужен (id от названия), уточнение прежнее.
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("Молоко")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        waitForText("Продукты · 1")
+        assertEquals(1, items(phone).size)
+        assertTrue(items(phone).single().need)
+
+        // Долгое нажатие: сколько и кто просил.
+        onNodeWithTag(shopTileTag(milk)).performTouchInput { longClick() }
+        waitForText("Сколько")
+        onNodeWithContentDescription("Больше").performClick()
+        onNode(hasText("Аня") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        onNode(hasText("Готово") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { items(phone).single().count == 2 }
+        assertEquals(anya.id, items(phone).single().askedBy)
+        waitForText("2 · 2 шт")
+
+        // Удалить и добавить снова — товар не остаётся скрытым.
+        onNodeWithTag(shopTileTag(milk)).performTouchInput { longClick() }
+        waitForText("Удалить из списка")
+        onNodeWithText("Удалить из списка").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { items(phone).isEmpty() }
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("молоко")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        waitUntil(timeoutMillis = 5_000) { items(phone).size == 1 }
+        assertEquals("", items(phone).single().note)
+    }
+
+    @Test
+    fun newListAndSettings() = runComposeUiTest {
+        val phone = TestPhone()
+        val anya = phone.server.addMember(phone.home!!, "Аня", email = "anya@example.com")
+        showApp(phone, size = { Unfolded })
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(tabTag(Tab.SHOP))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
+        waitForText("Продукты")
+
+        // «+ Список»: без названия нельзя; «Дача» только для себя.
+        onNodeWithTag(SHOP_NEW_LIST_TAG).performClick()
+        waitForText("Новый список")
+        onNode(hasText("Создать") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText("Назовите список")
+        onNodeWithTag(LIST_NAME_TAG).performTextInput("Дача")
+        onNodeWithTag(memberSwitchTag(anya.id)).performScrollTo().performClick()
+        onNode(hasText("Создать") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { phone.session.family.state.value?.family?.shopLists.orEmpty().size == 2 }
+        val dacha = phone.session.family.state.value!!.family!!.shopLists.last()
+        assertEquals(listOf(phone.home.ownerId), dacha.members)
+        assertFalse(dacha.everyone)
+        waitForText("Дача")
+        assertEquals("Дача", runBlocking { phone.session.shop.lists(listOf(dacha.id)).first() }.getValue(dacha.id).name)
+
+        // Новый список выбран: добавленное — в него, не в «Продукты».
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("Семена")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        waitUntil(timeoutMillis = 5_000) { items(phone, dacha.id).size == 1 }
+        assertTrue(items(phone).isEmpty())
+
+        // Настройки справа: кто видит — только вы; Аню добавили — список снова «вся семья».
+        onNodeWithTag(SHOP_SETTINGS_TAG).performClick()
+        waitForText("Настройки списка")
+        onNodeWithText("вы").assertExists()
+        onNodeWithTag(LIST_MEMBERS_TAG).performClick()
+        waitForText("Кто видит список")
+        onNodeWithTag(memberSwitchTag(anya.id)).performScrollTo().performClick()
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText("Вся семья, кроме родственников")
+        assertTrue(dacha.id in phone.home.shopLists)
+        assertNull(phone.home.shopLists[dacha.id])
+
+        // Переименовать — запись в области списка.
+        onNodeWithTag(LIST_RENAME_TAG).performClick()
+        waitForText("Название и значок")
+        onNodeWithTag(LIST_NAME_TAG).performTextReplacement("Дача у озера")
+        onNode(hasText("Сохранить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performScrollTo().performClick()
+        waitForText("Дача у озера")
+
+        // Удалить список — снова «Продукты»; у «Продуктов» удаления нет.
+        onNodeWithText("Удалить список").performClick()
+        onNode(hasText("Удалить") and hasAnyAncestor(hasTestTag(SHEET_TAG))).performClick()
+        waitUntil(timeoutMillis = 5_000) { phone.session.family.state.value?.family?.shopLists.orEmpty().size == 1 }
+        assertFalse(dacha.id in phone.home.shopLists)
+        onNodeWithTag(SHOP_SETTINGS_TAG).performClick()
+        waitForText("Настройки списка")
+        onNodeWithText("Удалить список").assertDoesNotExist()
+        onNodeWithText("Продукты").assertExists()
+    }
+}

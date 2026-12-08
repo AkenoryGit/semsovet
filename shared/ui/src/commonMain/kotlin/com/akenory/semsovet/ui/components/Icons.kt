@@ -39,6 +39,13 @@ object Icons {
     val Camera = outline("Снять", rect(3f, 7f, 18f, 13f, 2f), "M8 7l1.5-3h5L16 7", circle(12f, 13.5f, 3.5f))
     val Image = outline("Из галереи", rect(3f, 4f, 18f, 16f, 2f), circle(9f, 9.5f, 1.5f), "M21 16l-5-5-8 8")
     val Close = outline("Закрыть", "M6 6l12 12M18 6L6 18")
+    // Покупки (шаг 3.1а): значки списков и шторки товара — из макетов 0.6 (`make_06.py`).
+    val Leaf = outline("Дача", "M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7")
+    val Suitcase = outline("Поездка", rect(4f, 7.5f, 16f, 12f, 2f), "M9 7.5V5h6v2.5M4 12.5h16")
+    val Cross = outline("Аптека", "M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z")
+    val Bag = outline("Иду в магазин", "M5 8h14l-1 12H6z", "M9 10V7a3 3 0 0 1 6 0v3")
+    val Minus = outline("Меньше", "M5 12h14")
+    val Trash = outline("Удалить", "M5 7h14M10 7V4.5h4V7M6.5 7l1 13h9l1-13")
     val Bell = outline("Напоминания", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0")
     val Link = outline("Ссылка", "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
 

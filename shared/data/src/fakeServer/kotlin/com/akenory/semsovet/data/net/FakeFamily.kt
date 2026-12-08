@@ -3,9 +3,11 @@ package com.akenory.semsovet.data.net
 import com.akenory.semsovet.core.family.FamilyRules
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.core.wire.ChildLoginCode
 import com.akenory.semsovet.core.wire.ClientInfo
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
+import com.akenory.semsovet.core.wire.CreateShopListRequest
 import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.FamilyInfo
 import com.akenory.semsovet.core.wire.FamilyState
@@ -22,6 +24,8 @@ import com.akenory.semsovet.core.wire.PendingInvite
 import com.akenory.semsovet.core.wire.ProfileRequest
 import com.akenory.semsovet.core.wire.QrLoginRequest
 import com.akenory.semsovet.core.wire.RenameFamilyRequest
+import com.akenory.semsovet.core.wire.ShopListInfo
+import com.akenory.semsovet.core.wire.ShopListMembers
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
@@ -32,7 +36,10 @@ import com.akenory.semsovet.core.family.Person as Actor
 // Семья в сервере в памяти (шаг 1.8а) — те же адреса, ответы и правила, что `server/.../Families.kt`
 // и `FamilyRoutes.kt` (server/README.md → «Семья»), упрощённо: для тестов слоя данных и экранов.
 
-class FakeFamily(val id: String, var name: String, var ownerId: String, var version: Long = 1)
+class FakeFamily(val id: String, var name: String, var ownerId: String, var version: Long = 1) {
+    /** Списки покупок (шаг 3.1): id → кого выбрали, null — вся семья без родственников. «Продукты» — всегда. */
+    val shopLists = linkedMapOf<String, Set<String>?>(ShopLists.PRODUCTS to null)
+}
 
 /** Приглашение или QR-код входа без почты ([login]); [personId] — на место профиля. */
 class FakeInvite(
@@ -90,6 +97,8 @@ internal fun FakeServer.family(scope: MockRequestHandleScope, request: HttpReque
     fun deny(text: String?) = text?.let { error(HttpStatusCode.Forbidden, ErrorCodes.FORBIDDEN, it) }
     val noFamily = { error(HttpStatusCode.NotFound, ErrorCodes.NO_FAMILY, "Вы не в семье") }
     val noMember = { error(HttpStatusCode.NotFound, ErrorCodes.MEMBER_NOT_FOUND, "Этого человека нет в семье") }
+    val noList = { error(HttpStatusCode.NotFound, ErrorCodes.SHOP_LIST_NOT_FOUND, "Этого списка уже нет") }
+    fun people() = everyone().filter { family != null && it.familyId == family.id }.map(::actor)
     fun member(id: String) = byId(id)?.takeIf { family != null && it.familyId == family.id }
     when {
         m == HttpMethod.Get && path == "/family" -> state()
@@ -139,6 +148,34 @@ internal fun FakeServer.family(scope: MockRequestHandleScope, request: HttpReque
                 m == HttpMethod.Delete && path.startsWith("/family/invites/") -> {
                     val id = path.removePrefix("/family/invites/").toLongOrNull()
                     if (!invites.removeAll { it.id == id && it.familyId == f.id && !it.login }) return gone(scope)
+                    state()
+                }
+                m == HttpMethod.Post && path == "/family/shop-lists" -> {
+                    val body = body(request, CreateShopListRequest.serializer())
+                    if (body.id !in f.shopLists) {
+                        deny(ShopLists.create(actor, f.shopLists.size - 1))?.let { return it }
+                        val chosen = body.members?.toSet()
+                        deny(ShopLists.changeMembers(actor, people(), setOf(me.id), chosen))?.let { return it }
+                        f.shopLists[body.id] = chosen
+                        f.version++
+                    }
+                    state()
+                }
+                m == HttpMethod.Patch && path.startsWith("/family/shop-lists/") -> {
+                    val id = path.removePrefix("/family/shop-lists/")
+                    if (id !in f.shopLists) return noList()
+                    val chosen = body(request, ShopListMembers.serializer()).members?.toSet()
+                    deny(ShopLists.changeMembers(actor, people(), ShopLists.members(people(), f.shopLists[id]), chosen))?.let { return it }
+                    f.shopLists[id] = chosen
+                    f.version++
+                    state()
+                }
+                m == HttpMethod.Delete && path.startsWith("/family/shop-lists/") -> {
+                    val id = path.removePrefix("/family/shop-lists/")
+                    if (id !in f.shopLists) return noList()
+                    deny(ShopLists.delete(actor, id, ShopLists.members(people(), f.shopLists[id])))?.let { return it }
+                    f.shopLists.remove(id)
+                    f.version++
                     state()
                 }
                 m == HttpMethod.Post && path == "/family/profiles" -> {
@@ -267,6 +304,10 @@ private fun FakeServer.info(family: FakeFamily, viewer: FakeServer.Person): Fami
         members = members.map { MemberInfo(it.id, it.name, it.role, it.hasApp, it.joinedAt, it.left, it.deleteAt) },
         invites = if (!adult) emptyList() else invites.filter { it.familyId == family.id && !it.login }.map {
             PendingInvite(it.id, it.role, it.createdBy, it.expiresAt, it.personId)
+        },
+        shopLists = family.shopLists.mapNotNull { (id, chosen) ->
+            val who = ShopLists.members(members.map(::actor), chosen)
+            if (viewer.id in who) ShopListInfo(id, members.map { it.id }.filter { it in who }, everyone = chosen == null) else null
         },
     )
 }

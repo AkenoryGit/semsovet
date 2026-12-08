@@ -93,6 +93,16 @@ class FamilyRepo internal constructor(private val session: Session, private val 
         return change { api, token -> api.addProfile(token, person, role) }
     }
 
+    /** Новый список покупок (шаг 3.1а): [id] придумал телефон; [members] = null — вся семья без родственников. */
+    suspend fun createShopList(id: String, members: List<String>?): Outcome<FamilyState> =
+        change { api, token -> api.createShopList(token, id, members) }
+
+    /** Кто видит список; null — вся семья без родственников. */
+    suspend fun shopListMembers(id: String, members: List<String>?): Outcome<FamilyState> =
+        change { api, token -> api.shopListMembers(token, id, members) }
+
+    suspend fun deleteShopList(id: String): Outcome<FamilyState> = change { api, token -> api.deleteShopList(token, id) }
+
     /** Имя и роль человека; null — не менять. */
     suspend fun changeMember(id: String, name: String? = null, role: Role? = null): Outcome<FamilyState> {
         val person = name?.let { FamilyRules.cleanName(it) ?: return Outcome.Failed(Session.FORM, NAME_WRONG) }

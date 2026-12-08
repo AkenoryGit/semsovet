@@ -57,15 +57,15 @@ const val NAME_FIELD_TAG = "name-field"
  * Запрос из шторки: пока идёт — повторное нажатие ничего не делает; ошибка — строкой в шторке.
  * Удача — [onOk], обычно закрыть шторку.
  */
-private class SheetCall {
+internal class SheetCall {
     var busy by mutableStateOf(false)
     var error: String? by mutableStateOf(null)
 }
 
-private typealias Run = (suspend () -> Outcome<*>, () -> Unit) -> Unit
+internal typealias Run = (suspend () -> Outcome<*>, () -> Unit) -> Unit
 
 @Composable
-private fun rememberCall(): Pair<SheetCall, Run> {
+internal fun rememberCall(): Pair<SheetCall, Run> {
     val call = remember { SheetCall() }
     val scope = rememberCoroutineScope()
     val run: Run = { action, onOk ->

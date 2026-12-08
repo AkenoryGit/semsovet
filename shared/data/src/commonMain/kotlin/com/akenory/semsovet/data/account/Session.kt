@@ -11,6 +11,7 @@ import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.gifts.GiftsRepo
+import com.akenory.semsovet.data.shop.ShopRepo
 import com.akenory.semsovet.data.files.PhotosRepo
 import com.akenory.semsovet.data.net.ApiError
 import com.akenory.semsovet.data.net.SemsovetApi
@@ -76,6 +77,7 @@ class Session(
 
     /** Подарки (этап 2): желания, позже — тайное. */
     val gifts: GiftsRepo = GiftsRepo(this)
+    val shop: ShopRepo = ShopRepo(this)
 
     /** Фото (шаг 2.2а): отправить, получить. */
     val photos: PhotosRepo = PhotosRepo(this)

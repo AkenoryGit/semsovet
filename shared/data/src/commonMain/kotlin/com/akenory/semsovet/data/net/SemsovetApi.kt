@@ -8,6 +8,7 @@ import com.akenory.semsovet.core.wire.ClientInfo
 import com.akenory.semsovet.core.wire.CodeRequest
 import com.akenory.semsovet.core.wire.CodeSent
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
+import com.akenory.semsovet.core.wire.CreateShopListRequest
 import com.akenory.semsovet.core.wire.DeviceList
 import com.akenory.semsovet.core.wire.Done
 import com.akenory.semsovet.core.wire.ErrorBody
@@ -30,6 +31,7 @@ import com.akenory.semsovet.core.wire.PushRequest
 import com.akenory.semsovet.core.wire.PushResponse
 import com.akenory.semsovet.core.wire.QrLoginRequest
 import com.akenory.semsovet.core.wire.RenameFamilyRequest
+import com.akenory.semsovet.core.wire.ShopListMembers
 import com.akenory.semsovet.core.wire.ScopeChanges
 import com.akenory.semsovet.core.wire.SyncPaths
 import com.akenory.semsovet.core.wire.VerifyRequest
@@ -141,6 +143,17 @@ class SemsovetApi(
     /** `POST /auth/qr`: войти по QR-коду «Войти на его телефоне». */
     suspend fun qrLogin(code: String, deviceName: String): LoginResponse =
         send(HttpMethod.Post, "/auth/qr", null, LoginResponse.serializer(), body(QrLoginRequest.serializer(), QrLoginRequest(code, deviceName)))
+
+    /** `POST /family/shop-lists`: новый список покупок (шаг 3.1); [members] = null — вся семья без родственников. */
+    suspend fun createShopList(token: String, id: String, members: List<String>?): FamilyState =
+        send(HttpMethod.Post, "/family/shop-lists", token, FamilyState.serializer(), body(CreateShopListRequest.serializer(), CreateShopListRequest(id, members)))
+
+    /** `PATCH /family/shop-lists/{id}`: кто видит список. */
+    suspend fun shopListMembers(token: String, id: String, members: List<String>?): FamilyState =
+        send(HttpMethod.Patch, "/family/shop-lists/$id", token, FamilyState.serializer(), body(ShopListMembers.serializer(), ShopListMembers(members)))
+
+    /** `DELETE /family/shop-lists/{id}`: удалить список. */
+    suspend fun deleteShopList(token: String, id: String): FamilyState = send(HttpMethod.Delete, "/family/shop-lists/$id", token, FamilyState.serializer())
 
     /** `POST /family/profiles`: человек без приложения. */
     suspend fun addProfile(token: String, name: String, role: Role): FamilyState =
