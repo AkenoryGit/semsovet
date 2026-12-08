@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -55,7 +56,7 @@ class ShopUiTest {
         waitUntil(timeoutMillis = 5_000) { items(phone).any { it.id == milk } }
         waitForText("Продукты · 1")
         onNodeWithTag(shopTileTag(milk)).assertExists()
-        onNodeWithText("Другое").assertExists()
+        onNodeWithText("Молочное").assertExists()
         assertEquals("2", items(phone).single().note)
 
         // Нажали — куплено: плитка ушла в «Недавно купленное», число на чипе пропало.
@@ -117,7 +118,7 @@ class ShopUiTest {
         assertEquals("Дача", runBlocking { phone.session.shop.lists(listOf(dacha.id)).first() }.getValue(dacha.id).name)
 
         // Новый список выбран: добавленное — в него, не в «Продукты».
-        onNodeWithTag(SHOP_ADD_TAG).performTextInput("Семена")
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("Удобрения")
         onNodeWithTag(SHOP_ADD_TAG).performImeAction()
         waitUntil(timeoutMillis = 5_000) { items(phone, dacha.id).size == 1 }
         assertTrue(items(phone).isEmpty())
@@ -151,5 +152,60 @@ class ShopUiTest {
         onNodeWithText("Удалить список").assertDoesNotExist()
         onNodeWithTag(shopListTag(dacha.id)).assertDoesNotExist()
         onNodeWithTag(shopListTag(ShopLists.PRODUCTS)).assertExists()
+    }
+
+    /** Каталог (шаг 3.2): подсказки, раздел из каталога, свой товар с разделом, порядок разделов. */
+    @Test
+    fun catalogSuggestionsAndOrder() = runComposeUiTest {
+        val phone = TestPhone()
+        showApp(phone)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(TAB_BAR_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
+        waitForText("Напишите выше, что купить: «молоко 2», «хлеб»")
+
+        // «мол 2» → подсказка «Молоко» с уточнением «2»; товар ложится в «Молочное».
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("мол 2")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(suggestionTag("Молоко"))).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(suggestionTag("Молоко")).performClick()
+        waitUntil(timeoutMillis = 5_000) { items(phone).size == 1 }
+        assertEquals("dairy", items(phone).single().section)
+        assertEquals("2", items(phone).single().note)
+        waitForText("Молочное")
+        onNodeWithTag(suggestionTag("Молоко")).assertDoesNotExist()
+
+        // «батарейки AA» — «Для дома» без вопросов.
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("батарейки AA")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        waitUntil(timeoutMillis = 5_000) { items(phone).size == 2 }
+        assertEquals("home", items(phone).first { it.name == "Батарейки AA" }.section)
+        waitForText("Для дома")
+
+        // Своего товара нет в каталоге — раздел спрашивают один раз.
+        onNodeWithTag(SHOP_ADD_TAG).performTextInput("Соус гриль")
+        onNodeWithTag(SHOP_ADD_TAG).performImeAction()
+        waitForText("Такого товара нет в каталоге. В какой раздел его класть?")
+        onNodeWithTag(sectionTag("grocery")).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { items(phone).first { it.name == "Соус гриль" }.section == "grocery" }
+        waitForText("Бакалея")
+
+        // Порядок разделов: «Бакалея» — на одно место выше; «Назад» — в настройки.
+        onNodeWithTag(SHOP_SETTINGS_TAG).performClick()
+        waitForText("Порядок разделов")
+        onNodeWithTag(LIST_ORDER_TAG).performClick()
+        waitForText("Потяните за точки справа: сверху — то, что у входа в ваш магазин")
+        onNodeWithContentDescription("Перетащить «Бакалея»").performCustomAccessibilityActionWithLabel("Выше")
+        waitUntil(timeoutMillis = 5_000) {
+            runBlocking { phone.session.shop.lists(listOf(ShopLists.PRODUCTS)).first() }.getValue(ShopLists.PRODUCTS).sections?.startsWith("veg,dairy,meat,grocery,bread") == true
+        }
+        phone.back.press()
+        waitForText("Настройки списка")
+        onNodeWithText("Овощи и фрукты, молочное, мясо и рыба…").assertExists()
+    }
+
+    @Test
+    fun everyCatalogIconIsDrawn() {
+        val missing = com.akenory.semsovet.core.shop.ShopCatalog.all.mapNotNull { it.icon }.filter { ProductIcons.of(it) == null }
+        assertTrue(missing.isEmpty(), "нет значков: $missing")
+        assertNull(ProductIcons.of(null))
     }
 }

@@ -32,6 +32,13 @@ object ShopSections {
         val chosen = saved?.split(',')?.mapNotNull { byId[it.trim()] }?.distinct().orEmpty()
         return chosen + ALL.filter { it !in chosen }
     }
+
+    /** Порядок после перетаскивания раздела с места [from] на [to] — строкой для записи списка (id через запятую). */
+    fun moved(order: List<ShopSection>, from: Int, to: Int): String {
+        val list = order.toMutableList()
+        if (from in list.indices && to in list.indices) list.add(to, list.removeAt(from))
+        return list.joinToString(",") { it.id }
+    }
 }
 
 /**

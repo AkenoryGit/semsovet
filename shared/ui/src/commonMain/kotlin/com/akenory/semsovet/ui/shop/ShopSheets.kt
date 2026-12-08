@@ -4,14 +4,18 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,14 +36,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.akenory.semsovet.core.family.Role as FamilyRole
 import com.akenory.semsovet.core.shop.ShopItem
 import com.akenory.semsovet.core.shop.ShopItems
@@ -45,6 +57,7 @@ import com.akenory.semsovet.core.shop.ShopListIcons
 import com.akenory.semsovet.core.shop.ShopListMeta
 import com.akenory.semsovet.core.shop.ShopListRecords
 import com.akenory.semsovet.core.shop.ShopLists
+import com.akenory.semsovet.core.shop.ShopSection
 import com.akenory.semsovet.core.shop.ShopSections
 import com.akenory.semsovet.core.sync.Ids
 import com.akenory.semsovet.core.wire.MemberInfo
@@ -78,6 +91,7 @@ const val ITEM_NOTE_TAG = "shop-item-note"
 const val LIST_NAME_TAG = "shop-list-name"
 const val LIST_RENAME_TAG = "shop-list-rename"
 const val LIST_MEMBERS_TAG = "shop-list-members"
+const val LIST_ORDER_TAG = "shop-list-order"
 
 fun memberSwitchTag(id: String) = "shop-member-$id"
 
@@ -276,8 +290,8 @@ private fun MembersPicker(members: List<MemberInfo>, eligible: List<MemberInfo>,
 }
 
 /**
- * Настройки списка (03-shopping п. 3.1): название и значок, кто видит, удалить (кроме «Продуктов»). Порядок
- * разделов, «Экран не гаснет» и точки «кто добавил» появятся здесь в шагах 3.2–3.3.
+ * Настройки списка (03-shopping п. 3.1): название и значок, кто видит, порядок разделов, удалить (кроме
+ * «Продуктов»). «Экран не гаснет» и точки «кто добавил» появятся здесь в шаге 3.3.
  */
 @Composable
 internal fun ListSettingsScreen(
@@ -288,6 +302,7 @@ internal fun ListSettingsScreen(
     meta: ShopListMeta,
     info: ShopListInfo?,
     onBack: (() -> Unit)?,
+    onOrder: () -> Unit,
     onDeleted: () -> Unit,
     scroll: ScrollState,
 ) {
@@ -320,6 +335,13 @@ internal fun ListSettingsScreen(
                         onClick = { sheets.show { ListMembersSheet(session, myId, members, info) } },
                     )
                 }
+                ListRow(
+                    "Порядок разделов",
+                    ShopSections.order(meta.sections).take(3).joinToString(", ") { it.name.lowercase() }.replaceFirstChar { it.uppercase() } + "…",
+                    leading = { RowIcon(Icons.Grip) },
+                    modifier = Modifier.testTag(LIST_ORDER_TAG),
+                    onClick = onOrder,
+                )
             }
             SheetError(call.error)
             if (canDelete) {
@@ -332,6 +354,123 @@ internal fun ListSettingsScreen(
                         ) { run({ session.family.deleteShopList(meta.id) }) { onDeleted() } }
                     }
                 })
+            }
+        }
+    }
+}
+
+fun sectionTag(id: String) = "shop-section-$id"
+
+/**
+ * Свой товар (макет 0.6, 03-shopping п. 3.3): его нет в каталоге — раздел выбирают один раз, дальше он берётся из
+ * истории. Закрыли шторку — товар остаётся в «Другом».
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ColumnScope.SectionSheet(session: Session, listId: String, item: ShopItem) {
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    SheetTitle(item.name, "Такого товара нет в каталоге. В какой раздел его класть?")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        ShopSections.ALL.forEach { section ->
+            Chip(section.name, selected = section.id == item.section, modifier = Modifier.testTag(sectionTag(section.id)), onClick = {
+                scope.launch {
+                    session.shop.save(listId, item, item.copy(section = section.id))
+                    sheets.hide()
+                }
+            })
+        }
+    }
+}
+
+/**
+ * Порядок разделов (макет 0.6, 03-shopping п. 3.2): перетаскиванием за точки — под свой магазин, сверху то, что у
+ * входа. Пишется в запись списка — порядок общий для всех, кто его видит. Для чтения с экрана — «Выше» и «Ниже».
+ */
+@Composable
+internal fun SectionOrderScreen(session: Session, meta: ShopListMeta, onBack: () -> Unit, scroll: ScrollState) {
+    val colors = SemsovetTheme.colors
+    val scope = rememberCoroutineScope()
+    val saved = ShopSections.order(meta.sections)
+    var order by remember(meta.sections) { mutableStateOf(saved) }
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val gap = Spacing.s
+    val step = with(LocalDensity.current) { (Sizes.listItem + gap).toPx() }
+
+    fun save(list: List<ShopSection>) {
+        scope.launch { session.shop.describe(meta.id, sections = list.joinToString(",") { it.id }) }
+    }
+
+    fun move(from: Int, to: Int) {
+        if (to !in order.indices) return
+        order = ShopSections.order(ShopSections.moved(order, from, to))
+        save(order)
+    }
+
+    fun settle(id: String) {
+        var i = order.indexOfFirst { it.id == id }
+        while (offset > step / 2 && i < order.lastIndex) {
+            order = ShopSections.order(ShopSections.moved(order, i, i + 1))
+            offset -= step
+            i++
+        }
+        while (offset < -step / 2 && i > 0) {
+            order = ShopSections.order(ShopSections.moved(order, i, i - 1))
+            offset += step
+            i--
+        }
+    }
+
+    fun drop() {
+        dragged = null
+        offset = 0f
+        if (order != saved) save(order)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar("Порядок разделов", onBack)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Text("Потяните за точки справа: сверху — то, что у входа в ваш магазин", style = SemsovetTheme.type.bodyMedium, color = colors.inkMuted)
+            order.forEachIndexed { index, section ->
+                key(section.id) {
+                    Row(
+                        Modifier.fillMaxWidth().height(Sizes.listItem).testTag(sectionTag(section.id))
+                            .zIndex(if (dragged == section.id) 1f else 0f)
+                            .graphicsLayer { translationY = if (dragged == section.id) offset else 0f }
+                            .clip(Corners.field).background(colors.tile).padding(start = Spacing.l),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(section.name, Modifier.weight(1f), style = SemsovetTheme.type.bodyLarge, color = colors.ink)
+                        Box(
+                            Modifier.size(Sizes.touch)
+                                .pointerInput(section.id) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { dragged = section.id; offset = 0f },
+                                        onDragEnd = { drop() },
+                                        onDragCancel = { drop() },
+                                    ) { change, dy ->
+                                        change.consume()
+                                        offset += dy
+                                        settle(section.id)
+                                    }
+                                }
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "Перетащить «${section.name}»"
+                                    customActions = listOfNotNull(
+                                        CustomAccessibilityAction("Выше") { move(index, index - 1); true }.takeIf { index > 0 },
+                                        CustomAccessibilityAction("Ниже") { move(index, index + 1); true }.takeIf { index < order.lastIndex },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Grip, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(Sizes.iconSmall))
+                        }
+                    }
+                }
             }
         }
     }

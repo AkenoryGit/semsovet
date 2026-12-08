@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.akenory.semsovet.core.shop.ShopCatalog
 import com.akenory.semsovet.core.shop.ShopItem
 import com.akenory.semsovet.core.shop.ShopItems
 import com.akenory.semsovet.core.shop.ShopListIcons
@@ -61,6 +62,7 @@ import com.akenory.semsovet.core.shop.ShopListMeta
 import com.akenory.semsovet.core.shop.ShopListRecords
 import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.core.shop.ShopSections
+import com.akenory.semsovet.core.shop.ShopSuggestion
 import com.akenory.semsovet.core.wire.Account
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.ui.components.Icons
@@ -88,20 +90,26 @@ fun shopListTag(id: String) = "shop-list-$id"
 
 /**
  * Что открыто в «Покупках» — строкой, над веткой «широкий / узкий»: «<список>» — его плитки ("" — «Продукты»),
- * «<список>/settings» — настройки списка. Выбранный список живёт здесь же, поэтому переживает и сложение Fold,
+ * «<список>/settings» — настройки списка, «<список>/order» — порядок разделов. Выбранный список живёт здесь же, поэтому переживает и сложение Fold,
  * и переход на другую вкладку.
  */
 object ShopRoutes {
     private const val SETTINGS = "/settings"
+    private const val ORDER = "/order"
 
     fun list(route: String): String = route.substringBefore('/').ifEmpty { ShopLists.PRODUCTS }
 
     fun settings(listId: String) = listId + SETTINGS
 
-    fun isSettings(route: String) = route.endsWith(SETTINGS)
+    fun order(listId: String) = listId + ORDER
 
-    /** «Назад»: из настроек — к плиткам того же списка. */
-    fun up(route: String): String = route.substringBefore('/')
+    fun isOrder(route: String) = route.endsWith(ORDER)
+
+    /** Открыты настройки списка или порядок разделов: системная «Назад» ведёт вверх, а не на Главную. */
+    fun isOpen(route: String) = '/' in route
+
+    /** «Назад»: из порядка разделов — в настройки, из настроек — к плиткам того же списка. */
+    fun up(route: String): String = if (isOrder(route)) settings(list(route)) else route.substringBefore('/')
 }
 
 /** Значок списка (03-shopping п. 3.1): корзина, дом, аптека, лист, чемодан, подарок. */
@@ -145,17 +153,30 @@ fun ShopTab(session: Session, account: Account, route: String, onRoute: (String)
     val scroll = remember(listId) { ScrollState(0) }
     val recentScroll = remember(listId) { ScrollState(0) }
     val settingsScroll = rememberScrollState()
+    val orderScroll = rememberScrollState()
     val wide = LocalWide.current
-    val settingsOpen = ShopRoutes.isSettings(route)
+    val open = ShopRoutes.isOpen(route)
+    // История — всё, что семья добавляла во все свои списки: свой товар помнит выбранный раздел.
+    val history = items.values.flatten()
+    val suggestions = remember(text, history, listItems) {
+        if (text.isBlank()) emptyList() else ShopCatalog.suggest(text, history, listItems.filter { it.need }.map { it.id }.toSet())
+    }
     val scope = rememberCoroutineScope()
     val sheets = LocalSheets.current
 
-    fun add() {
-        val (name, note) = ShopItems.input(text) ?: return
+    fun add(name: String, note: String, section: String?) {
         val existing = listItems.firstOrNull { it.id == ShopItems.idFor(name) }
-        val after = ShopItems.add(existing, name, note, account.personId)
+        val known = section ?: existing?.section ?: ShopCatalog.sectionFor(name, history)
+        val after = ShopItems.add(existing, name, note, account.personId, known ?: ShopSections.OTHER)
         text = ""
         scope.launch { session.shop.save(listId, existing, after) }
+        // Товара нет ни в каталоге, ни в истории — раздел спрашиваем один раз (03-shopping п. 3.3).
+        if (existing == null && known == null) sheets.show { SectionSheet(session, listId, after) }
+    }
+
+    fun addTyped() {
+        val (name, note) = ShopItems.input(text) ?: return
+        add(name, note, null)
     }
 
     fun toggle(item: ShopItem) {
@@ -169,42 +190,49 @@ fun ShopTab(session: Session, account: Account, route: String, onRoute: (String)
 
     val tiles = TileActions(colorOf, nameOf, ::toggle, ::edit)
 
+    // Настройки и порядок разделов: на узком — поверх плиток, на широком — справа.
     @Composable
-    fun Settings(onBack: (() -> Unit)?) {
-        ListSettingsScreen(
-            session, account.personId, me, members, meta, infos.firstOrNull { it.id == listId },
-            onBack = onBack,
-            onDeleted = { onRoute(ShopLists.PRODUCTS) },
-            scroll = settingsScroll,
-        )
+    fun Opened(back: Boolean) {
+        if (ShopRoutes.isOrder(route)) {
+            SectionOrderScreen(session, meta, onBack = { onRoute(ShopRoutes.up(route)) }, scroll = orderScroll)
+        } else {
+            ListSettingsScreen(
+                session, account.personId, me, members, meta, infos.firstOrNull { it.id == listId },
+                onBack = if (back) ({ onRoute(ShopRoutes.up(route)) }) else null,
+                onOrder = { onRoute(ShopRoutes.order(listId)) },
+                onDeleted = { onRoute(ShopLists.PRODUCTS) },
+                scroll = settingsScroll,
+            )
+        }
     }
 
     TwoPane(
         list = {
-            if (settingsOpen && !wide) {
-                Settings(onBack = { onRoute(ShopRoutes.up(route)) })
+            if (open && !wide) {
+                Opened(back = true)
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(end = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                         TopBar("Покупки", Modifier.weight(1f))
-                        BarButton(Icons.Sliders, "Настройки списка", Modifier.testTag(SHOP_SETTINGS_TAG), selected = wide && settingsOpen) {
-                            onRoute(if (settingsOpen) ShopRoutes.up(route) else ShopRoutes.settings(listId))
+                        BarButton(Icons.Sliders, "Настройки списка", Modifier.testTag(SHOP_SETTINGS_TAG), selected = wide && open) {
+                            onRoute(if (open) listId else ShopRoutes.settings(listId))
                         }
                     }
                     ListChips(listIds, metas, items, listId, canAdd = me != null && ShopLists.create(me.person(), infos.size) == null,
-                        onSelect = { onRoute(if (wide && settingsOpen) ShopRoutes.settings(it) else it) },
+                        onSelect = { onRoute(if (wide && open) ShopRoutes.settings(it) else it) },
                         onNew = {
                             sheets.show {
                                 NewListSheet(session, account.personId, members, infos.size) { onRoute(it) }
                             }
                         },
                     )
-                    AddField(text, onChange = { text = it }, onDone = ::add, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.s))
+                    AddField(text, onChange = { text = it }, onDone = ::addTyped, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.s))
                     Column(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                             .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
                         verticalArrangement = Arrangement.spacedBy(Spacing.l),
                     ) {
+                        if (suggestions.isNotEmpty()) Suggestions(suggestions) { add(it.name, it.note, it.section) }
                         NeedTiles(listItems, meta, tiles)
                         if (!wide) RecentTiles(listItems, tiles)
                     }
@@ -212,8 +240,8 @@ fun ShopTab(session: Session, account: Account, route: String, onRoute: (String)
             }
         },
         detail = {
-            if (settingsOpen) {
-                Settings(onBack = null)
+            if (open) {
+                Opened(back = false)
             } else {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(recentScroll).padding(Spacing.screen),
@@ -358,8 +386,8 @@ private fun TileGrid(items: List<ShopItem>, actions: TileActions) {
 }
 
 /**
- * Плитка товара (макет 0.6): «нужно купить» — Кумач, «куплено» — Подложка. Буква вместо значка, пока нет каталога
- * (шаг 3.2); название до двух строк, уточнение мелко; точка в углу — кто добавил.
+ * Плитка товара (макет 0.6): «нужно купить» — Кумач, «куплено» — Подложка. Значок из каталога, у своего товара —
+ * первая буква; название до двух строк, уточнение мелко; точка в углу — кто добавил.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -389,11 +417,7 @@ private fun Tile(item: ShopItem, dot: Color?, who: String?, onClick: () -> Unit,
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                item.name.take(1).uppercase(),
-                style = SemsovetTheme.type.headlineSmall.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
-                color = fg,
-            )
+            ProductMark(item.name, ShopCatalog.find(item.name)?.icon, fg, 32.dp)
             Text(
                 item.name,
                 style = SemsovetTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -411,6 +435,59 @@ private fun Tile(item: ShopItem, dot: Color?, who: String?, onClick: () -> Unit,
                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp).clip(CircleShape)
                     .background(if (item.need) colors.onKumach else colors.tile).padding(2.dp).clip(CircleShape).background(dot),
             )
+        }
+    }
+}
+
+/** Значок товара из каталога или первая буква названия — на плитке и в подсказке. */
+@Composable
+internal fun ProductMark(name: String, icon: String?, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    val vector = ProductIcons.of(icon)
+    if (vector != null) {
+        Icon(vector, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    } else {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Text(
+                name.take(1).uppercase(),
+                style = SemsovetTheme.type.headlineSmall.copy(fontSize = (size.value * 0.75f).sp, lineHeight = size.value.sp, fontWeight = FontWeight.Bold),
+                color = tint,
+            )
+        }
+    }
+}
+
+fun suggestionTag(name: String) = "shop-suggestion-$name"
+
+/**
+ * Подсказки при вводе (макет 0.6): строки 64 dp — значок на Кумаче, название, уточнение меткой Румянцем и «+».
+ * Нажатие добавляет товар с разделом из каталога или истории.
+ */
+@Composable
+private fun Suggestions(list: List<ShopSuggestion>, onPick: (ShopSuggestion) -> Unit) {
+    val colors = SemsovetTheme.colors
+    Column(Modifier.fillMaxWidth().clip(Corners.card).background(colors.tile)) {
+        list.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(suggestionTag(s.name))
+                    .clickable(role = Role.Button, onClickLabel = "Добавить") { onPick(s) }
+                    .padding(horizontal = Spacing.l),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Box(Modifier.size(Sizes.avatar).clip(Corners.field).background(colors.kumach), contentAlignment = Alignment.Center) {
+                    ProductMark(s.name, s.icon, colors.onKumach, 24.dp)
+                }
+                Text(s.name, Modifier.weight(1f), style = SemsovetTheme.type.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (s.note.isNotEmpty()) {
+                    Text(
+                        s.note,
+                        Modifier.clip(Corners.pill).background(colors.blush).padding(horizontal = Spacing.s, vertical = 2.dp),
+                        style = SemsovetTheme.type.labelSmall,
+                        color = colors.ink,
+                    )
+                }
+                Icon(Icons.Plus, contentDescription = null, tint = colors.kumachText, modifier = Modifier.size(22.dp))
+            }
         }
     }
 }

@@ -148,7 +148,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     val tab = Tab.fromSaved(saved).takeIf { it in tabs } ?: home
     val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
     val inGifts = tab == Tab.GIFTS && giftsRoute.isNotEmpty()
-    val inShop = tab == Tab.SHOP && ShopRoutes.isSettings(shopRoute)
+    val inShop = tab == Tab.SHOP && ShopRoutes.isOpen(shopRoute)
     // Напоминания о поводах за 14 дней (шаг 2.9) — телефон ставит сам, при каждом открытии.
     GiftReminderPlanner(session, account, clock, zone)
     backHandler(inMore || inGifts || inShop || tab != home) {
