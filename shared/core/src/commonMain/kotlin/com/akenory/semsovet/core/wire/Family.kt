@@ -27,7 +27,24 @@ data class FamilyInfo(
     val version: Long,
     val members: List<MemberInfo>,
     val invites: List<PendingInvite> = emptyList(),
+    val shopLists: List<ShopListInfo> = emptyList(),
 )
+
+/**
+ * Список покупок, который виден этому человеку (03-shopping п. 3.1): [members] — кто его видит, по порядку семьи;
+ * [everyone] — «вся семья без родственников», новые люди семьи увидят его сами. «Продукты» есть всегда.
+ * Название и значок — запись `shop_list` в области списка, их возит обмен.
+ */
+@Serializable
+data class ShopListInfo(val id: String, val members: List<String>, val everyone: Boolean)
+
+/** `POST /family/shop-lists`: новый список; [id] придумывает телефон, [members] = null — вся семья без родственников. */
+@Serializable
+data class CreateShopListRequest(val id: String, val members: List<String>? = null)
+
+/** `PATCH /family/shop-lists/{id}`: кто видит список; [members] = null — вся семья без родственников. */
+@Serializable
+data class ShopListMembers(val members: List<String>? = null)
 
 /**
  * Человек семьи. [hasApp] = false — профиль без телефона, его ведут взрослые. [left] — вышел или его удалили:

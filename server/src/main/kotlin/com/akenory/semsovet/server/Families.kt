@@ -4,10 +4,12 @@ import com.akenory.semsovet.core.family.FamilyRules
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.family.Person
 import com.akenory.semsovet.core.family.Role
+import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.core.sync.FamilyAccess
 import com.akenory.semsovet.core.sync.Ids
 import com.akenory.semsovet.core.wire.ChildLoginCode
 import com.akenory.semsovet.core.wire.ClientInfo
+import com.akenory.semsovet.core.wire.CreateShopListRequest
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
 import com.akenory.semsovet.core.wire.FamilyInfo
 import com.akenory.semsovet.core.wire.FamilyState
@@ -22,6 +24,7 @@ import com.akenory.semsovet.core.wire.MemberInfo
 import com.akenory.semsovet.core.wire.PendingInvite
 import com.akenory.semsovet.core.wire.ProfileRequest
 import com.akenory.semsovet.core.wire.QrLoginRequest
+import com.akenory.semsovet.core.wire.ShopListInfo
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.sql.Connection
@@ -84,7 +87,24 @@ class Families(private val accounts: Accounts, private val random: SecureRandom 
         val members = members(c, familyId)
         val viewer = members.firstOrNull { it.id == viewerId }
         val invites = if (viewer != null && FamilyRules.invite(viewer.person) == null) pending(c, familyId) else emptyList()
-        return FamilyInfo(familyId, name, owner, version, members.map { it.wire() }, invites)
+        val order = members.map { it.id }
+        val lists = shopRows(c, familyId).mapNotNull { (id, chosen) ->
+            val who = ShopLists.members(members.map { it.person }, chosen)
+            if (viewerId in who) ShopListInfo(id, order.filter { it in who }, everyone = chosen == null) else null
+        }
+        return FamilyInfo(familyId, name, owner, version, members.map { it.wire() }, invites, lists)
+    }
+
+    /**
+     * Списки покупок семьи: id → кого выбрали (null — вся семья без родственников). «Продукты» — первыми и всегда,
+     * остальные — по порядку создания.
+     */
+    private fun shopRows(c: Connection, familyId: String): List<Pair<String, Set<String>?>> {
+        val rows = c.query("SELECT id, members FROM shop_list WHERE family_id = ? ORDER BY created_at, id", familyId) {
+            it.getString(1) to it.getString(2)?.split(',')?.filter(String::isNotEmpty)?.toSet()
+        }
+        val products = rows.firstOrNull { it.first == ShopLists.PRODUCTS } ?: (ShopLists.PRODUCTS to null)
+        return listOf(products) + rows.filter { it.first != ShopLists.PRODUCTS }
     }
 
     /** Люди семьи: сначала те, кто в ней, по порядку вступления, затем вышедшие. */
@@ -115,7 +135,11 @@ class Families(private val accounts: Accounts, private val random: SecureRandom 
     ) { PendingInvite(it.getLong(1), Role.of(it.getString(2)) ?: Role.RELATIVE, it.getString(3), it.getObject(4, OffsetDateTime::class.java).millis(), it.getString(5)) }
 
     /** Права семьи для обмена (шаг 1.9): кто какие области видит и куда пишет. */
-    fun access(c: Connection, familyId: String): FamilyAccess = FamilyAccess(members(c, familyId).map { it.person })
+    fun access(c: Connection, familyId: String): FamilyAccess {
+        val people = members(c, familyId).map { it.person }
+        val lists = shopRows(c, familyId).associate { (id, chosen) -> id to ShopLists.members(people, chosen) }
+        return FamilyAccess(people, shopLists = lists)
+    }
 
     /** Версия состава семьи: растёт с каждым изменением людей и ролей — по ней телефон перечитывает `/family`. */
     fun version(c: Connection, familyId: String): Long? =
@@ -192,6 +216,50 @@ class Families(private val accounts: Accounts, private val random: SecureRandom 
         c.update("DELETE FROM person WHERE family_id = ?", familyId)
         // Журнал, приглашения — вместе с семьёй (ON DELETE CASCADE).
         c.update("DELETE FROM family WHERE id = ?", familyId)
+    }
+
+    // ------------------------------------------------------------ списки покупок (шаг 3.1)
+
+    /** Новый список; [CreateShopListRequest.id] придумал телефон. Тот же запрос второй раз ничего не меняет. */
+    fun createShopList(c: Connection, personId: String, request: CreateShopListRequest): FamilyState {
+        val ctx = context(c, personId)
+        if (!ShopLists.isValidId(request.id) || request.id == ShopLists.PRODUCTS) throw Errors.badRequest("Неверный номер списка")
+        val rows = shopRows(c, ctx.id)
+        if (rows.any { it.first == request.id }) return state(c, personId)
+        ShopLists.create(ctx.me.person, rows.size - 1)?.let { throw Errors.forbidden(it) }
+        val chosen = request.members?.toSet()
+        val people = ctx.members.map { it.person }
+        ShopLists.changeMembers(ctx.me.person, people, setOf(personId), chosen)?.let { throw Errors.forbidden(it) }
+        c.update("INSERT INTO shop_list (family_id, id, members, created_by) VALUES (?, ?, ?, ?)", ctx.id, request.id, chosen?.joinToString(","), personId)
+        touch(c, ctx.id)
+        return state(c, personId)
+    }
+
+    /** Кто видит список [listId]: поменять может тот, кто его видит. */
+    fun shopListMembers(c: Connection, personId: String, listId: String, members: List<String>?): FamilyState {
+        val ctx = context(c, personId)
+        val people = ctx.members.map { it.person }
+        val current = shopRows(c, ctx.id).firstOrNull { it.first == listId } ?: throw Errors.shopListNotFound()
+        val chosen = members?.toSet()
+        ShopLists.changeMembers(ctx.me.person, people, ShopLists.members(people, current.second), chosen)?.let { throw Errors.forbidden(it) }
+        c.update(
+            "INSERT INTO shop_list (family_id, id, members, created_by) VALUES (?, ?, ?, ?) ON CONFLICT (family_id, id) DO UPDATE SET members = EXCLUDED.members",
+            ctx.id, listId, chosen?.joinToString(","), personId,
+        )
+        touch(c, ctx.id)
+        return state(c, personId)
+    }
+
+    /** Удалить список и всё, что в нём было (журнал области). «Продукты» не удаляются. */
+    fun deleteShopList(c: Connection, personId: String, listId: String): FamilyState {
+        val ctx = context(c, personId)
+        val people = ctx.members.map { it.person }
+        val current = shopRows(c, ctx.id).firstOrNull { it.first == listId } ?: throw Errors.shopListNotFound()
+        ShopLists.delete(ctx.me.person, listId, ShopLists.members(people, current.second))?.let { throw Errors.forbidden(it) }
+        c.update("DELETE FROM shop_list WHERE family_id = ? AND id = ?", ctx.id, listId)
+        c.update("DELETE FROM change_log WHERE family_id = ? AND scope = ?", ctx.id, "shop:$listId")
+        touch(c, ctx.id)
+        return state(c, personId)
     }
 
     private fun familyName(c: Connection, familyId: String): String =

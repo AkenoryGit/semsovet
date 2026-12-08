@@ -1,6 +1,7 @@
 package com.akenory.semsovet.server
 
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
+import com.akenory.semsovet.core.wire.CreateShopListRequest
 import com.akenory.semsovet.core.wire.FamilyState
 import com.akenory.semsovet.core.wire.InviteLoginRequest
 import com.akenory.semsovet.core.wire.InviteRequest
@@ -11,6 +12,7 @@ import com.akenory.semsovet.core.wire.OwnerRequest
 import com.akenory.semsovet.core.wire.ProfileRequest
 import com.akenory.semsovet.core.wire.QrLoginRequest
 import com.akenory.semsovet.core.wire.RenameFamilyRequest
+import com.akenory.semsovet.core.wire.ShopListMembers
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -48,6 +50,26 @@ fun Route.family(s: Services) {
     delete("/family") {
         val device = call.device(s)
         call.respond(s.changing(device.personId) { families.delete(it, device.personId) })
+    }
+
+    // Списки покупок (шаг 3.1): состав списка решает, кому уходит его область, — как и состав семьи.
+    post("/family/shop-lists") {
+        val device = call.device(s)
+        val request = call.receive<CreateShopListRequest>()
+        call.respond(s.changing(device.personId) { families.createShopList(it, device.personId, request) })
+    }
+
+    patch("/family/shop-lists/{id}") {
+        val device = call.device(s)
+        val request = call.receive<ShopListMembers>()
+        val id = call.shopListParam()
+        call.respond(s.changing(device.personId) { families.shopListMembers(it, device.personId, id, request.members) })
+    }
+
+    delete("/family/shop-lists/{id}") {
+        val device = call.device(s)
+        val id = call.shopListParam()
+        call.respond(s.changing(device.personId) { families.deleteShopList(it, device.personId, id) })
     }
 
     post("/family/invites") {
@@ -138,6 +160,9 @@ fun Route.family(s: Services) {
         call.respond(s.database.tx { families.restoreAccount(it, device.personId) })
     }
 }
+
+private fun ApplicationCall.shopListParam(): String =
+    parameters["id"]?.takeIf { it.isNotBlank() && it.length <= 64 } ?: throw Errors.shopListNotFound()
 
 private fun ApplicationCall.memberParam(): String =
     parameters["id"]?.takeIf { it.isNotBlank() && it.length <= 64 } ?: throw Errors.memberNotFound()

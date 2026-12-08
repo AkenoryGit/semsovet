@@ -64,6 +64,7 @@ object Errors {
         "Это приглашение принимают после входа по почте: войдите и откройте его снова",
     )
     fun memberNotFound() = ApiException(HttpStatusCode.NotFound, ErrorCodes.MEMBER_NOT_FOUND, "Этого человека нет в семье")
+    fun shopListNotFound() = ApiException(HttpStatusCode.NotFound, ErrorCodes.SHOP_LIST_NOT_FOUND, "Этого списка уже нет")
     fun forbidden(message: String) = ApiException(HttpStatusCode.Forbidden, ErrorCodes.FORBIDDEN, message)
     fun invalidName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите имя — до 40 знаков")
     fun invalidFamilyName() = ApiException(HttpStatusCode.BadRequest, ErrorCodes.INVALID_NAME, "Напишите название семьи — до 60 знаков")

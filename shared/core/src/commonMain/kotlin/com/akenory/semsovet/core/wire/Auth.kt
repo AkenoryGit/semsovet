@@ -124,6 +124,9 @@ object ErrorCodes {
 
     /** Файла нет или он не виден спрашивающему (шаг 2.2) — для телефона одно и то же. */
     const val FILE_NOT_FOUND = "file_not_found"
+
+    /** Списка покупок нет или он не виден спрашивающему (шаг 3.1). */
+    const val SHOP_LIST_NOT_FOUND = "shop_list_not_found"
     const val BAD_REQUEST = "bad_request"
     const val NO_CLIENT = "no_client"
     const val TOO_LARGE = "too_large"

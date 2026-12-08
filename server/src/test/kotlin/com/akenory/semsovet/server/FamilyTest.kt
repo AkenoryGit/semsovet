@@ -13,6 +13,7 @@ import com.akenory.semsovet.core.wire.AppVersion
 import com.akenory.semsovet.core.wire.ChildLoginCode
 import com.akenory.semsovet.core.wire.ClientInfo
 import com.akenory.semsovet.core.wire.CreateFamilyRequest
+import com.akenory.semsovet.core.wire.CreateShopListRequest
 import com.akenory.semsovet.core.wire.ErrorBody
 import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.FamilyInfo
@@ -31,6 +32,8 @@ import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.core.wire.ProfileRequest
 import com.akenory.semsovet.core.wire.QrLoginRequest
 import com.akenory.semsovet.core.wire.RenameFamilyRequest
+import com.akenory.semsovet.core.wire.ShopListInfo
+import com.akenory.semsovet.core.wire.ShopListMembers
 import com.akenory.semsovet.core.wire.WireJson
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -593,6 +596,50 @@ class FamilyTest {
         assertEquals("/i/…", logPath("/i/$code"))
         assertEquals("/invites/…", logPath("/invites/${code.uppercase()}?x=1"))
         assertEquals("/family/members/abc/login", logPath("/family/members/abc/login"))
+    }
+
+    @Test
+    fun shopListsDecideWhoSeesThem() = family {
+        val demo = ivanovy()
+        val pasha = demo.pasha.account.personId
+        val anya = demo.anya.account.personId
+        val nina = demo.nina.account.personId
+        // «Продукты» есть сразу: вся семья без родственников.
+        assertEquals(listOf(ShopListInfo("products", listOf(pasha, anya), everyone = true)), family(demo.pasha.token).shopLists)
+        assertTrue(family(demo.nina.token).shopLists.isEmpty())
+        val access = database.txBlocking { services.families.access(it, demo.familyId) }
+        assertTrue(access.canSee(anya, Scope.shop("products")))
+        assertFalse(access.canSee(nina, Scope.shop("products")))
+
+        // Свой список только для себя: Аня его не видит, повтор запроса ничего не меняет.
+        val version = family(demo.pasha.token).version
+        val garage = post("/family/shop-lists", demo.pasha.token, CreateShopListRequest("garage", listOf(pasha))).ok<FamilyState>().family!!
+        assertEquals(ShopListInfo("garage", listOf(pasha), everyone = false), garage.shopLists.last())
+        assertTrue(garage.version > version)
+        assertEquals(garage.shopLists, post("/family/shop-lists", demo.pasha.token, CreateShopListRequest("garage", listOf(pasha))).ok<FamilyState>().family!!.shopLists)
+        assertEquals(listOf("products"), family(demo.anya.token).shopLists.map { it.id })
+        assertFalse(database.txBlocking { services.families.access(it, demo.familyId) }.canSee(anya, Scope.shop("garage")))
+
+        // Чужой список не поменять, родственника не добавить, себя не убрать.
+        assertEquals(HttpStatusCode.Forbidden, patch("/family/shop-lists/garage", demo.anya.token, ShopListMembers(listOf(anya))).status)
+        assertEquals("Родственникам видны только подарки", patch("/family/shop-lists/garage", demo.pasha.token, ShopListMembers(listOf(pasha, nina))).error().message)
+        assertEquals(HttpStatusCode.Forbidden, patch("/family/shop-lists/products", demo.pasha.token, ShopListMembers(listOf(anya))).status)
+        assertEquals(HttpStatusCode.Forbidden, post("/family/shop-lists", demo.nina.token, CreateShopListRequest("nina")).status)
+        assertEquals(HttpStatusCode.BadRequest, post("/family/shop-lists", demo.pasha.token, CreateShopListRequest("не id")).status)
+
+        // «Вся семья» — и Аня видит гараж.
+        patch("/family/shop-lists/garage", demo.pasha.token, ShopListMembers(null)).ok<FamilyState>()
+        assertEquals(ShopListInfo("garage", listOf(pasha, anya), everyone = true), family(demo.anya.token).shopLists.last())
+
+        // Удалить: «Продукты» нельзя, гараж — вместе с журналом его области.
+        database.txBlocking {
+            Journal.append(it, demo.familyId, pasha, listOf(Change(Scope.shop("garage"), "shop_item", "milk", "name", "Молоко", Hlc(1_765_000_000_000L, 0, "fold"))))
+        }
+        assertEquals(HttpStatusCode.Forbidden, delete("/family/shop-lists/products", demo.anya.token).status)
+        delete("/family/shop-lists/garage", demo.anya.token).ok<FamilyState>()
+        assertFalse("shop:garage" in journal(demo.familyId))
+        assertEquals(listOf("products"), family(demo.pasha.token).shopLists.map { it.id })
+        assertEquals(ErrorCodes.SHOP_LIST_NOT_FOUND, delete("/family/shop-lists/garage", demo.pasha.token).error().code)
     }
 
     private companion object {
