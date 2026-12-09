@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -30,8 +33,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.ui.theme.Corners
@@ -67,25 +72,33 @@ const val SHEET_TAG = "sheet"
  * Место для шторок (design.md → «Компоненты»): Плитка, скругление 28 сверху, ручка 32 × 4, затемнение 40 %
  * (в тёмной теме 60 %). Нажатие на затемнение и «Назад» закрывают шторку; пока она открыта, «Назад» экранов
  * под ней не срабатывает ([content] получает обработчик с этим условием).
+ *
+ * Нажатие по пустому месту — на экране или в шторке — убирает клавиатуру: на iPhone у неё нет своей кнопки
+ * «Скрыть», а у клавиатуры цифр нет и «Готово». Кнопки и поля нажатие забирают себе, до этого места оно не доходит.
  */
 @Composable
 fun SheetHost(backHandler: BackHandlerFn, content: @Composable (BackHandlerFn) -> Unit) {
     val sheets = remember { Sheets() }
     val open = sheets.content
     val guarded: BackHandlerFn = { enabled, onBack -> backHandler(enabled && sheets.content == null, onBack) }
+    val focus = LocalFocusManager.current
     CompositionLocalProvider(LocalSheets provides sheets) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().hidesKeyboardOnTap(focus)) {
             content(guarded)
             if (open != null) {
-                Sheet(onDismiss = sheets::hide) { open() }
+                Sheet(onDismiss = sheets::hide, focus = focus) { open() }
             }
         }
     }
     backHandler(open != null) { sheets.hide() }
 }
 
+/** Нажатие, которое никто под пальцем не забрал (не кнопка, не поле), убирает клавиатуру. */
+private fun Modifier.hidesKeyboardOnTap(focus: FocusManager): Modifier =
+    pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
+
 @Composable
-private fun BoxScope.Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun BoxScope.Sheet(onDismiss: () -> Unit, focus: FocusManager, content: @Composable ColumnScope.() -> Unit) {
     val colors = SemsovetTheme.colors
     Box(
         Modifier
@@ -96,13 +109,16 @@ private fun BoxScope.Sheet(onDismiss: () -> Unit, content: @Composable ColumnSco
     Column(
         Modifier
             .align(Alignment.BottomCenter)
+            // Высокая шторка не заходит под часы и вырез камеры.
+            .windowInsetsPadding(WindowInsets.statusBars)
             .widthIn(max = 560.dp)
             .fillMaxWidth()
             .clip(Corners.sheet)
             .background(colors.tile)
-            // Нажатие по самой шторке не доходит до затемнения под ней.
-            .pointerInput(Unit) { detectTapGestures { } }
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            // Нажатие по самой шторке не доходит до затемнения под ней, а клавиатуру убирает.
+            .hidesKeyboardOnTap(focus)
+            // Шторка стоит над клавиатурой, а не под ней: поле и главная кнопка видны, пока печатаешь.
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .testTag(SHEET_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -69,6 +70,7 @@ fun TextInput(
     val colors = SemsovetTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val focus = LocalFocusManager.current
     val (width, color) = when {
         error != null -> 2.dp to colors.kumachText
         focused -> 2.dp to colors.kumach
@@ -89,7 +91,11 @@ fun TextInput(
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            // «Готово» на клавиатуре делает своё и убирает клавиатуру: иначе на iPhone её не закрыть.
+            keyboardActions = KeyboardActions(onDone = {
+                onDone()
+                focus.clearFocus()
+            }),
             decorationBox = { inner ->
                 Box(
                     Modifier

@@ -1,17 +1,21 @@
 package com.akenory.semsovet.ui.family
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -115,7 +119,8 @@ fun NewFamilyScreen(session: Session, account: Account, notice: String?) {
     val calls = remember { FamilyCalls(scope) }
     var name by rememberSaveable { mutableStateOf(account.name) }
     var familyName by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
+    // Экран без оболочки с вкладками: сам отступает от часов, полосы жестов и клавиатуры.
+    Column(Modifier.fillMaxSize().background(colors.paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
         BackTopBar("Новая семья", onBack = null)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl, vertical = Spacing.l),

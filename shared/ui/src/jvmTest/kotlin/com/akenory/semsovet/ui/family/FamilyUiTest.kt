@@ -2,12 +2,15 @@ package com.akenory.semsovet.ui.family
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import com.akenory.semsovet.core.family.Role
@@ -222,5 +225,28 @@ class FamilyUiTest {
         onNodeWithTag(NAME_FIELD_TAG).performTextInput("Паша")
         inSheet("Войти в семью")
         waitForTabs()
+    }
+
+    /**
+     * Клавиатура в шторке убирается (жалоба с iPhone: шторка «Войти в семью» под клавиатурой, а убрать её
+     * нечем): «Готово» на клавиатуре и нажатие по пустому месту шторки. Нажатие по самому полю его не сбрасывает.
+     */
+    @Test
+    fun keyboardHidesInSheet() = runComposeUiTest {
+        showApp(TestPhone(family = false))
+        waitForText("Вставить ссылку")
+        onNodeWithText("Вставить ссылку").performClick()
+
+        val field = onNodeWithTag(JOIN_LINK_TAG)
+        field.performClick()
+        field.assertIsFocused()
+        inSheet("Ссылка-приглашение")
+        field.assertIsNotFocused()
+
+        field.performClick()
+        field.assertIsFocused()
+        field.performImeAction()
+        field.assertIsNotFocused()
+        onNodeWithTag(SHEET_TAG).assertExists()
     }
 }
