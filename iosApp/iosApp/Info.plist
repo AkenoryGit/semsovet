@@ -47,6 +47,11 @@
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Тихие пуши (шаг 1.9в): сервер будит свёрнутое приложение, когда в семье есть новое. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<!-- Заставка — цвет фона приложения (как окно Android до первого кадра). -->

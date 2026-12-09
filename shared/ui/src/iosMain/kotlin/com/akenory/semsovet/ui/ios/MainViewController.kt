@@ -16,6 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import platform.Foundation.NSData
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
@@ -32,8 +35,32 @@ private val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJo
 
 private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-/** Виджет «Продукты» (шаг 3.4а): Swift отдаёт, как перерисовать виджет, приложение пишет снимок списка. */
-fun watchWidget(reload: WidgetReload) = IosWidget.watch(session, background, reload)
+/**
+ * Запуск приложения (Swift, `iOSApp.init`) — и с окном, и когда тихий пуш будит его в фоне. Виджет «Продукты»
+ * (шаг 3.4а): Swift отдаёт, как перерисовать виджет, приложение пишет снимок списка. Тихие пуши (шаг 1.9в): вошли —
+ * попросить у iPhone токен. Повторный вызов ничего не меняет.
+ */
+fun startApp(widgets: WidgetReload) {
+    IosWidget.watch(session, background, widgets)
+    IosPushes.start(session, background)
+}
+
+/** iPhone выдал токен тихих пушей (Swift, `AppDelegate`); null — не вышло (нет связи или подписи с пушами). */
+fun onPushToken(token: NSData?) = session.pushToken(token?.let(IosPushes::hex))
+
+/**
+ * Тихий пуш «в семье есть новое» (Swift, `AppDelegate`): забрать изменения и перерисовать виджет. [done] — получили ли
+ * (iPhone ждёт ответа не дольше 30 секунд).
+ */
+fun onRemotePush(done: (Boolean) -> Unit) {
+    background.launch {
+        val ok = withTimeoutOrNull(PUSH_WAIT_MS) { runCatching { syncer.onPush() }.getOrDefault(false) } ?: false
+        runCatching { IosWidget.refresh(session) }
+        withContext(Dispatchers.Main) { done(ok) }
+    }
+}
+
+private const val PUSH_WAIT_MS = 25_000L
 
 /** Приложение на экране или свёрнуто (SwiftUI `scenePhase`): обмен и «есть новое» — только на экране. */
 fun appActive(active: Boolean) {

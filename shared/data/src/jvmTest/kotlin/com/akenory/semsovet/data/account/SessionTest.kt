@@ -222,6 +222,33 @@ class SessionTest {
     }
 
     @Test
+    fun pushTokenGoesToServerOncePerSignIn() = runTest {
+        val phone = server.phone()
+        phone.signIn()
+        assertTrue(phone.registerPush(), "токена ещё нет — отправлять нечего")
+
+        phone.pushToken("  push-1 ")
+        assertTrue(phone.registerPush())
+        assertEquals("push-1", server.devices.single().pushToken)
+        val sent = server.requests.size
+        assertTrue(phone.registerPush())
+        assertEquals(sent, server.requests.size, "тот же токен второй раз не уходит")
+
+        phone.pushToken("push-2")
+        server.offline = true
+        assertFalse(phone.registerPush(), "без связи — попробовать позже")
+        server.offline = false
+        assertTrue(phone.registerPush())
+        assertEquals("push-2", server.devices.single().pushToken)
+
+        // Вышел и вошёл снова — на сервере новый телефон, ему токен нужен заново.
+        phone.logout()
+        phone.signIn()
+        assertTrue(phone.registerPush())
+        assertEquals("push-2", server.devices.single().pushToken)
+    }
+
+    @Test
     fun wipeDeletesDatabaseFiles() = runTest {
         val path = File.createTempFile("semsovet", ".db").apply { delete() }.absolutePath
         val file = object : DatabaseFile {

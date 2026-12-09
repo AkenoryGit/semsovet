@@ -12,6 +12,19 @@ val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toI
 // подпись открытым отладочным ключом из репозитория, как в Персоналке.
 val ownKey: String? = providers.environmentVariable("SIGNING_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
 
+// Тихие пуши (шаг 1.9в), как в Планово: настройки Firebase — из google-services.json (его выдаёт консоль Firebase;
+// секретов в нём нет — те же значения лежат в любом APK). Плагин Google Services не нужен: четыре значения идут
+// в BuildConfig, Firebase запускается из кода — только у вошедшего. Файла нет — пушей нет, остальное работает.
+val firebase: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.readText()?.let { json ->
+    fun field(name: String) = Regex("\"$name\"\\s*:\\s*\"([^\"]*)\"").find(json)?.groupValues?.get(1).orEmpty()
+    mapOf(
+        "APP_ID" to field("mobilesdk_app_id"),
+        "API_KEY" to field("current_key"),
+        "PROJECT_ID" to field("project_id"),
+        "SENDER_ID" to field("project_number"),
+    )
+}.orEmpty()
+
 android {
     namespace = "com.akenory.semsovet"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -23,6 +36,13 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        for (key in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
+            buildConfigField("String", "FIREBASE_$key", "\"${firebase[key].orEmpty()}\"")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -70,4 +90,7 @@ dependencies {
     implementation(libs.androidx.fragment)
     // Виджет «Продукты» (шаг 3.4): Glance рисует виджет из Compose-подобного кода.
     implementation(libs.androidx.glance.appwidget)
+    // Тихие пуши от сервера семьи (шаг 1.9в): Firebase Cloud Messaging, без аналитики.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 }

@@ -24,11 +24,6 @@ struct ContentView: View {
     private let scanner = QrCamera()
     @Environment(\.scenePhase) private var scenePhase
 
-    init() {
-        // Виджет «Продукты» (шаг 3.4а): Kotlin пишет снимок списка и просит перерисовать виджет (повторный вызов не страшен).
-        MainViewControllerKt.watchWidget(reload: WidgetReloader())
-    }
-
     var body: some View {
         ComposeView(scanner: scanner)
             .ignoresSafeArea(.all)

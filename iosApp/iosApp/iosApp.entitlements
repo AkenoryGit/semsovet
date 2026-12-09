@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Тихие пуши (шаг 1.9в). При выкладке в TestFlight Xcode сам ставит production. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<!-- Общая папка приложения, расширения «Поделиться» (шаг 2.8а) и виджета «Продукты» (шаг 3.4а). -->
 	<key>com.apple.security.application-groups</key>
 	<array>

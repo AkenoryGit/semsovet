@@ -106,6 +106,28 @@ class Session(
         _shopDots.value = on
     }
 
+    private val _pushToken = MutableStateFlow<String?>(null)
+
+    /** Токен тихих пушей этого телефона (шаг 1.9в): Android — Firebase, iPhone — APNs; серверу его несёт [registerPush]. */
+    val pushToken: StateFlow<String?> = _pushToken.asStateFlow()
+
+    /** Телефон выдал токен пушей (при запуске или сменил его сам). Пустой — не в счёт. */
+    fun pushToken(token: String?) {
+        token?.trim()?.takeIf { it.isNotEmpty() }?.let { _pushToken.value = it }
+    }
+
+    /**
+     * Сообщить серверу токен пушей, если этому входу он ещё не известен (`Syncer`, пока приложение открыто).
+     * Новый вход — новый телефон на сервере: отметка «сообщили» стирается при входе и выходе. Не вышло — `false`.
+     */
+    internal suspend fun registerPush(): Boolean {
+        val push = _pushToken.value ?: return true
+        if (box.read(PUSH_SENT) == push) return true
+        val done = authorized { api, token -> api.pushToken(token, push) }
+        if (done is Outcome.Ok) box.write(PUSH_SENT, push)
+        return done is Outcome.Ok
+    }
+
     /** Подарки (этап 2): желания, позже — тайное. */
     val gifts: GiftsRepo = GiftsRepo(this)
     val shop: ShopRepo = ShopRepo(this)
@@ -145,6 +167,7 @@ class Session(
     private suspend fun signedInWith(login: LoginResponse): Account {
         data.wipe()
         family.clear()
+        box.write(PUSH_SENT, null)
         box.write(TOKEN, login.token)
         remember(login.account)
         data.store()
@@ -247,6 +270,7 @@ class Session(
         data.wipe()
         box.write(TOKEN, null)
         box.write(ACCOUNT, null)
+        box.write(PUSH_SENT, null)
         family.clear()
         _state.value = SessionState.SignedOut
     }
@@ -266,6 +290,7 @@ class Session(
         private const val REMINDERS = "reminders"
         private const val SCREEN_ON = "screen_on"
         private const val SHOP_DOTS = "shop_dots"
+        private const val PUSH_SENT = "push_sent"
         private const val OFF = "off"
         const val ACCOUNT = "account"
         const val FAMILY = "family"

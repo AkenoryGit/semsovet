@@ -7,15 +7,15 @@
 | `iosApp.xcodeproj` | Проект Xcode: цель `iosApp` (пакет `com.akenory.semsovet`, имя на экране — «Семсовет»), расширение `ShareExtension` и виджет `ProductsWidget` |
 | `Configuration/Config.xcconfig` | Пакет, команда Apple (`TEAM_ID`), версия |
 | `Configuration/ExportOptions.plist` | Выгрузка в App Store Connect (TestFlight) |
-| `iosApp/iOSApp.swift` | Запуск приложения |
+| `iosApp/iOSApp.swift` | Запуск приложения (`MainViewControllerKt.startApp`: виджет и пуши — и когда пуш будит приложение в фоне без окна) и `AppDelegate` тихих пушей (шаг 1.9в): токен APNs → `onPushToken`, пуш «есть новое» → `onRemotePush` (обмен и перерисовка виджета, ответ iPhone — до 30 секунд) |
 | `iosApp/ContentView.swift` | Экраны Compose на весь экран (`MainViewControllerKt.MainViewController()`) |
-| `iosApp/Info.plist`, `PrivacyInfo.xcprivacy` | Русский язык, только портрет, без своего шифрования; манифест приватности App Store |
-| `iosApp/iosApp.entitlements` | Группа приложений `group.com.akenory.semsovet` — общая папка с расширением «Поделиться» (шаг 2.8а), позже — с виджетом |
+| `iosApp/Info.plist`, `PrivacyInfo.xcprivacy` | Русский язык, только портрет, без своего шифрования, фоновые пуши (`UIBackgroundModes: remote-notification`); манифест приватности App Store |
+| `iosApp/iosApp.entitlements` | Пуши (`aps-environment`; при выкладке в TestFlight Xcode сам ставит production; у App ID `com.akenory.semsovet` включены Push Notifications) и группа приложений `group.com.akenory.semsovet` — общая папка с расширением «Поделиться» (шаг 2.8а) и виджетом (шаг 3.4а) |
 | `ShareExtension/` | «Поделиться → Семсовет» (шаг 2.8а): цель `ShareExtension` (пакет `com.akenory.semsovet.share`), `ShareViewController.swift` кладёт ссылку, текст или до пяти картинок в папку `share` группы приложений и открывает `semsovet://share`; приложение забирает папку (`IosShares.kt`) и показывает шторку «В мой список». Своих экранов нет; не открылось приложение — «Готово», присланное заберётся при следующем открытии |
-| `ProductsWidget/` | Виджет «Продукты» (шаг 3.4а): цель `ProductsWidget` (пакет `com.akenory.semsovet.widget`, WidgetKit). Приложение пишет снимок «нужно купить» в `widget/products.json` группы приложений (`IosWidget.kt`) и просит перерисовать виджет (`WidgetReloader` в `ContentView.swift`); с iOS 17 нажатие по плитке дописывает id в `widget/bought`, приложение отметит товар «куплено» при открытии |
+| `ProductsWidget/` | Виджет «Продукты» (шаг 3.4а): цель `ProductsWidget` (пакет `com.akenory.semsovet.widget`, WidgetKit). Приложение пишет снимок «нужно купить» в `widget/products.json` группы приложений (`IosWidget.kt`) и просит перерисовать виджет (`WidgetReloader` в `ContentView.swift`, передаётся из `iOSApp.swift`); с iOS 17 нажатие по плитке дописывает id в `widget/bought`, приложение отметит товар «куплено» при открытии |
 | `iosApp/Assets.xcassets` | Значок «7Я» (копия `docs/design/icon/7ya/ios/AppIcon.appiconset`, сборка проверяет, что совпадает) и цвет заставки (фон темы: светлый и тёмный) |
 
-Kotlin-часть для Swift — `shared/ui/src/iosMain/.../ui/ios/MainViewController.kt`. Вход, обмен с сервером и уведомления добавят шаги 1.7–1.9 (там же появятся entitlements для пушей).
+Kotlin-часть для Swift — `shared/ui/src/iosMain/.../ui/ios/MainViewController.kt`, токен пушей — `IosPushes.kt` (вошли — `registerForRemoteNotifications`; разрешения на уведомления тихим пушам не нужно).
 
 ## Сборка на Mac
 

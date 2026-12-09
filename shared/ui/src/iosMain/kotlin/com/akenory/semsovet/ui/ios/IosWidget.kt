@@ -45,26 +45,17 @@ interface WidgetReload {
 internal object IosWidget {
     private const val SNAPSHOT = "products.json"
     private const val BOUGHT = "bought"
-    private var watching = false
+    private var reloader: WidgetReload? = null
 
     private fun dir(): String? =
         NSFileManager.defaultManager.containerURLForSecurityApplicationGroupIdentifier(IosShares.GROUP)?.path?.let { "$it/widget" }
 
     /** Список изменился (своя отметка, обмен, вход и выход) — новый снимок и перерисовка. Один раз на приложение. */
     fun watch(session: Session, scope: CoroutineScope, reload: WidgetReload) {
-        if (watching) return
-        watching = true
+        if (reloader != null) return
+        reloader = reload
         scope.launch {
-            session.state
-                .flatMapLatest { state ->
-                    if (state !is SessionState.SignedIn) {
-                        flowOf(ShopWidgetData.signedOut)
-                    } else {
-                        combine(session.shop.lists(listOf(ShopLists.PRODUCTS)), session.shop.items(ShopLists.PRODUCTS)) { metas, items ->
-                            ShopWidgetData.snapshot(metas[ShopLists.PRODUCTS], items)
-                        }.catch { }
-                    }
-                }
+            snapshots(session)
                 .distinctUntilChanged()
                 .debounce(500)
                 .catch { }
@@ -72,6 +63,23 @@ internal object IosWidget {
                     write(ShopWidgetData.encode(snapshot))
                     withContext(Dispatchers.Main) { reload.reload() }
                 }
+        }
+    }
+
+    /** После тихого пуша (шаг 1.9в): снимок сразу, без паузы [watch], — приложение в фоне вот-вот уснёт. */
+    suspend fun refresh(session: Session) {
+        val reload = reloader ?: return
+        write(ShopWidgetData.encode(snapshots(session).first()))
+        withContext(Dispatchers.Main) { reload.reload() }
+    }
+
+    private fun snapshots(session: Session) = session.state.flatMapLatest { state ->
+        if (state !is SessionState.SignedIn) {
+            flowOf(ShopWidgetData.signedOut)
+        } else {
+            combine(session.shop.lists(listOf(ShopLists.PRODUCTS)), session.shop.items(ShopLists.PRODUCTS)) { metas, items ->
+                ShopWidgetData.snapshot(metas[ShopLists.PRODUCTS], items)
+            }.catch { }
         }
     }
 

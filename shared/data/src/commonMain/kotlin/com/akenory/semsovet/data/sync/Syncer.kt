@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -81,7 +82,8 @@ enum class SyncStatus {
  * до [RETRY_MAX_MS]. Изменилась версия семьи — перечитать `/family`. Сменился человек или семья — всё заново:
  * данные прежних стёрты (`FamilyRepo`, `Session`).
  *
- * Приложение свёрнуто — [stop]: сокет закрывается, а будит телефон тихий пуш (шаг 1.9б).
+ * Приложение свёрнуто — [stop]: сокет закрывается, а будит телефон тихий пуш ([onPush], шаги 1.9б–1.9в); токен пушей
+ * обмен сам сообщает серверу (`Session.registerPush`).
  */
 class Syncer(private val session: Session, private val scope: CoroutineScope) {
     // Состояние обмена живёт в сессии: экраны читают его оттуда (строка «Нет связи» в «Покупках», шаг 3.3).
@@ -108,6 +110,18 @@ class Syncer(private val session: Session, private val scope: CoroutineScope) {
     suspend fun syncOnce(): Boolean =
         if (session.state.value !is SessionState.SignedIn) false else runCatching { once(session.store()) }.getOrDefault(false)
 
+    /**
+     * Тихий пуш «в семье есть новое» (шаг 1.9в): приложение открыто — обычный обмен (он уже идёт по «есть новое»),
+     * свёрнуто — один обмен сразу. `false` — не вошли или не вышло.
+     */
+    suspend fun onPush(): Boolean {
+        if (job?.isActive == true) {
+            nudge()
+            return true
+        }
+        return syncOnce()
+    }
+
     /** Обменяться поскорее: свои правки, «есть новое», вернулась сеть. */
     fun nudge() {
         wake.trySend(Unit)
@@ -131,6 +145,8 @@ class Syncer(private val session: Session, private val scope: CoroutineScope) {
         val store = session.store()
         launch { store.observePending().collect { if (it > 0) nudge() } }
         launch { listen() }
+        // Токен пушей (шаг 1.9в): серверу — как только он есть; без связи — снова через [RETRY_MAX_MS].
+        launch { session.pushToken.filterNotNull().collectLatest { while (!session.registerPush()) delay(RETRY_MAX_MS) } }
         var retry = RETRY_MS
         while (true) {
             val ok = once(store)

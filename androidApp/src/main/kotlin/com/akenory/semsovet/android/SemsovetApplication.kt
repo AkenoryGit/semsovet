@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -45,6 +46,14 @@ class SemsovetApplication : Application() {
                 .debounce(500)
                 .catch { }
                 .collect { runCatching { ShopWidget.refresh(this@SemsovetApplication) } }
+        }
+        // Тихие пуши (шаг 1.9в): вошли — токен Firebase этого телефона; серверу его сообщит обмен.
+        background.launch {
+            session.state
+                .map { (it as? SessionState.SignedIn)?.account?.personId }
+                .distinctUntilChanged()
+                .filterNotNull()
+                .collect { session.pushToken(runCatching { FirebasePush.token(this@SemsovetApplication) }.getOrNull()) }
         }
     }
 }

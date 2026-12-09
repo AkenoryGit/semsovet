@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Сервер семьи (шаг 1.7а): вход по почте, позже — обмен. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -76,6 +77,26 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/shop_widget_info" />
         </receiver>
+
+        <!-- Тихие пуши (шаг 1.9в): сервер будит телефон, когда в семье есть новое. Firebase запускается из кода
+             и только у вошедшего: автозапуск и аналитика выключены. -->
+        <service
+            android:name=".android.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
 
         <!-- Снимок для желания (шаг 2.2а): приложение камеры пишет его во временный файл через этот адрес. -->
         <provider

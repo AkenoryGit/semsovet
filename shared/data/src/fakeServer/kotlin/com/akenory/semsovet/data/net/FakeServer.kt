@@ -16,6 +16,7 @@ import com.akenory.semsovet.core.wire.FilePaths
 import com.akenory.semsovet.core.wire.FileRef
 import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.Platform
+import com.akenory.semsovet.core.wire.PushTokenRequest
 import com.akenory.semsovet.core.wire.VerifyRequest
 import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.account.MemoryBox
@@ -64,7 +65,10 @@ class FakeServer {
         var notice: String? = null,
     )
 
-    class Device(val id: Long, var person: Person, val name: String, val platform: Platform, val token: String, val signedInAt: Long, var lastSeenAt: Long)
+    class Device(val id: Long, var person: Person, val name: String, val platform: Platform, val token: String, val signedInAt: Long, var lastSeenAt: Long) {
+        /** Токен тихих пушей (`POST /auth/push`, шаг 1.9в). */
+        var pushToken: String? = null
+    }
 
     /** Люди с почтой — по почте. */
     val people = mutableMapOf<String, Person>()
@@ -171,6 +175,10 @@ class FakeServer {
                     }
                     request.method == HttpMethod.Get && path == PreviewPaths.PATH ->
                         ok(LinkPreview.serializer(), previews[request.url.parameters["url"]] ?: LinkPreview())
+                    request.method == HttpMethod.Post && path == PushTokenRequest.PATH -> {
+                        device.pushToken = body(request, PushTokenRequest.serializer()).token
+                        ok(Done.serializer(), Done())
+                    }
                     request.method == HttpMethod.Post && path == "/auth/logout" -> {
                         devices.remove(device)
                         ok(Done.serializer(), Done())

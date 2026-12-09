@@ -168,6 +168,9 @@ jobs:
             if grep -qiE "app group|application-groups|No profiles for 'com.akenory.semsovet.(share|widget)'" ios-log.txt 2>/dev/null; then
               ERRORS="Нужна группа приложений и App ID расширений (шаги 2.8а и 3.4а): ключ API их не заводит. developer.apple.com → Identifiers: App Group group.com.akenory.semsovet; у com.akenory.semsovet включить App Groups с этой группой; App ID com.akenory.semsovet.share и com.akenory.semsovet.widget с той же группой; затем перезапустить «iPhone» (iosApp/README.md)."$'\n'"$ERRORS"
             fi
+            if grep -qiE "aps-environment|Push Notifications capability" ios-log.txt 2>/dev/null; then
+              ERRORS="Нужны пуши у App ID (шаг 1.9в): developer.apple.com → Identifiers → com.akenory.semsovet → включить Push Notifications, сохранить и перезапустить «iPhone»."$'\n'"$ERRORS"
+            fi
             if grep -q "Cloud signing permission error" ios-log.txt 2>/dev/null; then
               # Key ID — не секрет (он открыто идёт в заголовке каждого запроса к Apple); последние 4 знака — чтобы
               # сверить, какой ключ на самом деле в секретах, со списком ключей в App Store Connect.

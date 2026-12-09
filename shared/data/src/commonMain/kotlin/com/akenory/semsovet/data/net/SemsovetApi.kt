@@ -27,6 +27,7 @@ import com.akenory.semsovet.core.wire.MemberChange
 import com.akenory.semsovet.core.wire.OwnerRequest
 import com.akenory.semsovet.core.wire.ProfileRequest
 import com.akenory.semsovet.core.wire.PullResponse
+import com.akenory.semsovet.core.wire.PushTokenRequest
 import com.akenory.semsovet.core.wire.PushRequest
 import com.akenory.semsovet.core.wire.PushResponse
 import com.akenory.semsovet.core.wire.QrLoginRequest
@@ -104,6 +105,10 @@ class SemsovetApi(
 
     /** `POST /auth/logout`: выйти на этом телефоне. */
     suspend fun logout(token: String): Done = send(HttpMethod.Post, "/auth/logout", token, Done.serializer())
+
+    /** `POST /auth/push`: токен тихих пушей этого телефона (шаг 1.9в); `null` — не будить. */
+    suspend fun pushToken(token: String, pushToken: String?): Done =
+        send(HttpMethod.Post, PushTokenRequest.PATH, token, Done.serializer(), body(PushTokenRequest.serializer(), PushTokenRequest(pushToken)))
 
     // ------------------------------------------------------------ семья (шаг 1.8, server/README.md → «Семья»)
 
