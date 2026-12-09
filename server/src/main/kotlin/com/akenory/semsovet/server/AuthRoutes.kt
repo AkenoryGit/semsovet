@@ -6,6 +6,7 @@ import com.akenory.semsovet.core.wire.CodeRequest
 import com.akenory.semsovet.core.wire.CodeSent
 import com.akenory.semsovet.core.wire.DeviceList
 import com.akenory.semsovet.core.wire.Done
+import com.akenory.semsovet.core.wire.PushTokenRequest
 import com.akenory.semsovet.core.wire.LoginResponse
 import com.akenory.semsovet.core.wire.VerifyRequest
 import io.ktor.server.application.ApplicationCall
@@ -73,6 +74,17 @@ fun Route.auth(s: Services) {
         val device = call.device(s)
         val target = call.parameters["id"]?.toLongOrNull() ?: throw Errors.deviceNotFound()
         if (!s.database.tx { s.accounts.signOut(it, device.personId, target) }) throw Errors.deviceNotFound()
+        call.respond(Done())
+    }
+
+    // Токен тихих пушей (шаг 1.9б): телефон шлёт его после входа и когда Google или Apple выдали новый.
+    post(PushTokenRequest.PATH) {
+        val device = call.device(s)
+        val token = call.receive<PushTokenRequest>().token?.trim()?.takeIf { it.isNotEmpty() }
+        if (token != null && (token.length > PushTokenRequest.MAX_LENGTH || token.any { it.isWhitespace() || it.isISOControl() })) {
+            throw Errors.badRequest("Не тот токен пушей")
+        }
+        s.database.tx { s.accounts.setPushToken(it, device.deviceId, token) }
         call.respond(Done())
     }
 

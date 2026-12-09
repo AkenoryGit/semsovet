@@ -14,7 +14,12 @@ import com.akenory.semsovet.core.wire.Platform
  *   по порту), `SEMSOVET_SMTP_USER`, `SEMSOVET_SMTP_PASSWORD`, `SEMSOVET_MAIL_FROM` — ящик для писем с кодами входа
  *   (шаг 1.7; ящик Планово на Mail.ru, его берёт `setup.sh`). Нет ящика — вход по почте отвечает «не настроен»;
  * - `SEMSOVET_MIN_ANDROID`, `SEMSOVET_MIN_IOS` — самая старая версия приложения, с которой сервер работает
- *   («0.1.42»): старее — «Обновите Семсовет». Не заданы — любая.
+ *   («0.1.42»): старее — «Обновите Семсовет». Не заданы — любая;
+ * - `SEMSOVET_FCM_CREDENTIALS` — файл JSON-ключа сервисного аккаунта Firebase (тихие пуши на Android, шаг 1.9б;
+ *   на сервере — `/etc/semsovet/fcm.json` из секрета `FCM_SERVICE_ACCOUNT`);
+ * - `SEMSOVET_APNS_KEY`, `SEMSOVET_APNS_KEY_ID`, `SEMSOVET_APNS_TEAM_ID`, `SEMSOVET_APNS_TOPIC` — ключ APNs (файл .p8,
+ *   на сервере — `/etc/semsovet/apns.p8` из секретов `APNS_KEY`, `APNS_KEY_ID`), номер команды Apple и пакет приложения
+ *   (по умолчанию `com.akenory.semsovet`) — тихие пуши на iPhone. Нет ключей — без пушей.
  */
 data class ServerConfig(
     /** Адрес базы, например `jdbc:postgresql://127.0.0.1:5432/semsovet`. */
@@ -32,11 +37,19 @@ data class ServerConfig(
     val filesDir: String = DEFAULT_FILES_DIR,
     /** Место одной семьи на сервере, байт. */
     val familyQuota: Long = FileRules.FAMILY_QUOTA,
+    /** Файл ключа Firebase; null — без пушей на Android. */
+    val fcmCredentials: String? = null,
+    /** Файл ключа APNs (.p8); null — без пушей на iPhone. */
+    val apnsKey: String? = null,
+    val apnsKeyId: String? = null,
+    val apnsTeamId: String? = null,
+    val apnsTopic: String = DEFAULT_APNS_TOPIC,
 ) {
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8100
         const val DEFAULT_FILES_DIR = "/var/lib/semsovet/files"
+        const val DEFAULT_APNS_TOPIC = "com.akenory.semsovet"
 
         /** Все ошибки сразу, а не по одной: на сервере каждый запуск — это перезапуск службы. */
         fun fromEnv(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -95,6 +108,11 @@ data class ServerConfig(
                 minVersions = minVersions,
                 filesDir = value(FILES_DIR) ?: DEFAULT_FILES_DIR,
                 familyQuota = quotaGb?.let { it * 1024L * 1024 * 1024 } ?: FileRules.FAMILY_QUOTA,
+                fcmCredentials = value(FCM_CREDENTIALS),
+                apnsKey = value(APNS_KEY),
+                apnsKeyId = value(APNS_KEY_ID),
+                apnsTeamId = value(APNS_TEAM_ID),
+                apnsTopic = value(APNS_TOPIC) ?: DEFAULT_APNS_TOPIC,
             )
         }
 
@@ -113,13 +131,19 @@ data class ServerConfig(
         const val MIN_IOS = "SEMSOVET_MIN_IOS"
         const val FILES_DIR = "SEMSOVET_FILES_DIR"
         const val FAMILY_QUOTA_GB = "SEMSOVET_FAMILY_QUOTA_GB"
+        const val FCM_CREDENTIALS = "SEMSOVET_FCM_CREDENTIALS"
+        const val APNS_KEY = "SEMSOVET_APNS_KEY"
+        const val APNS_KEY_ID = "SEMSOVET_APNS_KEY_ID"
+        const val APNS_TEAM_ID = "SEMSOVET_APNS_TEAM_ID"
+        const val APNS_TOPIC = "SEMSOVET_APNS_TOPIC"
     }
 
     /** Без паролей: строка попадает в журнал службы. */
     override fun toString(): String {
         val mail = smtp?.toString() ?: "почта не настроена"
         val min = minVersions.entries.joinToString(", ") { "${it.key.wire} ≥ ${it.value}" }.ifEmpty { "любые версии" }
-        return "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port, $mail, $min, файлы $filesDir, на семью ${familyQuota / (1024 * 1024 * 1024)} ГБ)"
+        val push = "пуши: Android ${if (fcmCredentials != null) "да" else "нет"}, iPhone ${if (apnsKey != null) "да" else "нет"}"
+        return "ServerConfig(db=$dbUrl, user=$dbUser, $host:$port, $mail, $min, файлы $filesDir, на семью ${familyQuota / (1024 * 1024 * 1024)} ГБ, $push)"
     }
 }
 

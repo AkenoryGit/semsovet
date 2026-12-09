@@ -82,7 +82,7 @@ class Sync(private val families: Families) {
  * какие области изменились (`null` — изменилась сама семья: состав, роли); телефону, который правку прислал,
  * и человеку, которому видны только `gift:<он сам>`, сообщение не уходит.
  */
-class Live {
+class Live(private val onEvent: (Event) -> Unit = {}) {
     class Event(val family: String, val fromDevice: Long?, val scopes: Set<Scope>?)
 
     private val events = MutableSharedFlow<Event>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -90,12 +90,22 @@ class Live {
     /** Сколько открытых приложений слушают сейчас (для тестов и журнала). */
     val listeners get() = events.subscriptionCount
 
+    /** Есть новое: открытым приложениям — сразу, свёрнутым — тихим пушем ([PushQueue], шаг 1.9б). */
     fun notify(family: String, fromDevice: Long? = null, scopes: Set<Scope>? = null) {
-        events.tryEmit(Event(family, fromDevice, scopes))
+        val event = Event(family, fromDevice, scopes)
+        events.tryEmit(event)
+        onEvent(event)
     }
 
-    fun of(family: String, device: Long, personId: String) = events.filter { e ->
-        e.family == family && e.fromDevice != device && !(e.scopes != null && e.scopes.all { it == Scope.gift(personId) })
+    fun of(family: String, device: Long, personId: String) = events.filter { e -> e.family == family && wakes(e, device, personId) }
+
+    companion object {
+        /**
+         * Будить ли телефон [device] человека [personId] событием [e]: не тот, что прислал правку, и не того, кому
+         * изменилось только `gift:<он сам>` — иначе он узнал бы, что про его подарки что-то решают.
+         */
+        fun wakes(e: Event, device: Long, personId: String): Boolean =
+            e.fromDevice != device && !(e.scopes != null && e.scopes.all { it == Scope.gift(personId) })
     }
 }
 

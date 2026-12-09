@@ -88,6 +88,49 @@ else
   echo "ВНИМАНИЕ: нет ящика (MAIL_USER и MAIL_PASSWORD в $OPS) — письма не уходят" >&2
 fi
 
+step "Ключи пушей"
+# Тихие пуши (шаг 1.9б): ключ сервисного аккаунта Firebase — Android, ключ APNs (.p8) — iPhone. Выкладка привозит
+# их из секретов GitHub (FCM_SERVICE_ACCOUNT, APNS_KEY, APNS_KEY_ID) файлом SEMSOVET_PUSH_ENV: строки ИМЯ=значение,
+# ключи — base64 одной строкой. Здесь они ложатся файлами в /etc/semsovet (читают root и служба), сам файл удаляется.
+# Ключа нет или он негодный — сервер работает без пушей (телефоны узнают о новом при открытии), выкладка идёт дальше.
+# Запуск без SEMSOVET_PUSH_ENV (руками на сервере) прежние ключи не трогает.
+FCM_FILE=/etc/semsovet/fcm.json
+APNS_FILE=/etc/semsovet/apns.p8
+APNS_KEY_ID=$(read_env /etc/semsovet/semsovet.env SEMSOVET_APNS_KEY_ID)
+APNS_TEAM_ID=$(read_env /etc/semsovet/semsovet.env SEMSOVET_APNS_TEAM_ID)
+PUSH_ENV=${SEMSOVET_PUSH_ENV:-}
+if [ -n "$PUSH_ENV" ]; then
+  FCM_B64=$(clean "$(read_env "$PUSH_ENV" FCM_SERVICE_ACCOUNT_B64)")
+  APNS_B64=$(clean "$(read_env "$PUSH_ENV" APNS_KEY_B64)")
+  APNS_KEY_ID=$(clean "$(read_env "$PUSH_ENV" APNS_KEY_ID)")
+  APNS_TEAM_ID=$(clean "$(read_env "$PUSH_ENV" APNS_TEAM_ID)")
+  rm -f "$PUSH_ENV"
+  ( umask 077
+    if [ -n "$FCM_B64" ] && printf '%s' "$FCM_B64" | base64 -d > "$FCM_FILE.new" 2>/dev/null \
+      && python3 -I -c 'import json, sys
+k = json.load(open(sys.argv[1]))
+assert k.get("type") == "service_account" and all(k.get(f) for f in ("project_id", "private_key", "client_email"))' "$FCM_FILE.new" 2>/dev/null; then
+      install -m 640 -o root -g semsovet "$FCM_FILE.new" "$FCM_FILE"
+    else
+      rm -f "$FCM_FILE"
+      [ -z "$FCM_B64" ] || echo "ВНИМАНИЕ: FCM_SERVICE_ACCOUNT — не ключ сервисного аккаунта Firebase; пушей на Android не будет" >&2
+    fi
+    rm -f "$FCM_FILE.new"
+    if [ -n "$APNS_B64" ] && [[ "$APNS_KEY_ID" =~ ^[A-Z0-9]{10}$ && "$APNS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] \
+      && printf '%s' "$APNS_B64" | base64 -d > "$APNS_FILE.new" 2>/dev/null \
+      && grep -q -- '-----BEGIN PRIVATE KEY-----' "$APNS_FILE.new"; then
+      install -m 640 -o root -g semsovet "$APNS_FILE.new" "$APNS_FILE"
+    else
+      rm -f "$APNS_FILE"
+      [ -z "$APNS_B64" ] || echo "ВНИМАНИЕ: APNS_KEY — не ключ .p8 из Apple Developer (или неверные APNS_KEY_ID, номер команды); пушей на iPhone не будет" >&2
+    fi
+    rm -f "$APNS_FILE.new" )
+fi
+[ -s "$FCM_FILE" ] && FCM_PATH=$FCM_FILE || FCM_PATH=""
+[ -s "$APNS_FILE" ] && APNS_PATH=$APNS_FILE || APNS_PATH=""
+on_apns() { [ -n "$APNS_PATH" ] && printf '%s' "$1"; }
+PUSH_STATE="Android $([ -n "$FCM_PATH" ] && echo да || echo нет), iPhone $([ -n "$APNS_PATH" ] && echo да || echo нет)"
+
 step "Настройки сервера"
 # Строка для EnvironmentFile systemd: значение в кавычках, без кавычек, обратной косой черты и переводов строки внутри.
 env_line() {
@@ -109,6 +152,10 @@ on_mail() { [ -n "$SMTP_HOST" ] && printf '%s' "$1"; }
   env_line SEMSOVET_SMTP_PASSWORD "$(on_mail "$MAIL_PASSWORD")"
   env_line SEMSOVET_MAIL_FROM "$(on_mail "Семсовет <$MAIL_USER>")"
   env_line SEMSOVET_ADMIN_EMAIL "$ADMIN_EMAIL"
+  env_line SEMSOVET_FCM_CREDENTIALS "$FCM_PATH"
+  env_line SEMSOVET_APNS_KEY "$APNS_PATH"
+  env_line SEMSOVET_APNS_KEY_ID "$(on_apns "$APNS_KEY_ID")"
+  env_line SEMSOVET_APNS_TEAM_ID "$(on_apns "$APNS_TEAM_ID")"
 } > /etc/semsovet/semsovet.env.new
 install -m 640 -o root -g semsovet /etc/semsovet/semsovet.env.new /etc/semsovet/semsovet.env
 rm -f /etc/semsovet/semsovet.env.new
@@ -165,4 +212,4 @@ SWAP=$(free -m | awk '/^Swap:/ { print $2 }')
 DISK=$(df -BG --output=avail / | tail -1 | tr -d ' G')
 BACKUP=$(cut -f1-2 /var/lib/semsovet/backup-status 2>/dev/null | tr '\t' ' ' || true)
 WATCH=$(systemctl is-active semsovet-watch.timer 2>/dev/null || true)
-echo "ИТОГ: $SYSTEM; $DOMAIN → 127.0.0.1:$PORT; $("$JAVA" -version 2>&1 | head -1); $(runuser -u postgres -- psql -tAc 'SHOW server_version' | cut -d' ' -f1 | sed 's/^/PostgreSQL /'); письма о падениях — $ALERT; почта — $MAIL_STATE; администратор — $([ -n "$ADMIN_EMAIL" ] && printf '%s' "$ADMIN_EMAIL" | sed 's/^\(..\)[^@]*/\1***/' || echo 'НЕ задан'); копии — ключ $(head -c 12 "$HERE/backup.pub")…, последняя: ${BACKUP:-ещё не было}; сторож — $([ "$WATCH" = active ] && echo "включён" || echo "НЕ включён ($WATCH)"); свободно памяти $MEM МБ (подкачка $SWAP МБ), диска $DISK ГБ"
+echo "ИТОГ: $SYSTEM; $DOMAIN → 127.0.0.1:$PORT; $("$JAVA" -version 2>&1 | head -1); $(runuser -u postgres -- psql -tAc 'SHOW server_version' | cut -d' ' -f1 | sed 's/^/PostgreSQL /'); письма о падениях — $ALERT; почта — $MAIL_STATE; пуши — $PUSH_STATE; администратор — $([ -n "$ADMIN_EMAIL" ] && printf '%s' "$ADMIN_EMAIL" | sed 's/^\(..\)[^@]*/\1***/' || echo 'НЕ задан'); копии — ключ $(head -c 12 "$HERE/backup.pub")…, последняя: ${BACKUP:-ещё не было}; сторож — $([ "$WATCH" = active ] && echo "включён" || echo "НЕ включён ($WATCH)"); свободно памяти $MEM МБ (подкачка $SWAP МБ), диска $DISK ГБ"

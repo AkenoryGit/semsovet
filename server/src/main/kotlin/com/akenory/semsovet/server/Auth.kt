@@ -204,6 +204,15 @@ class Accounts {
     fun signOut(c: Connection, personId: String, deviceId: Long): Boolean =
         c.update("DELETE FROM device WHERE id = ? AND person_id = ?", deviceId, personId) > 0
 
+    /**
+     * Токен тихих пушей телефона [deviceId] (шаг 1.9б); `null` — не будить. Тот же токен у другого телефона —
+     * забыть: так бывает после переустановки, а будить надо только нынешний вход.
+     */
+    fun setPushToken(c: Connection, deviceId: Long, token: String?) {
+        if (token != null) c.update("UPDATE device SET push_token = NULL WHERE push_token = ? AND id <> ?", token, deviceId)
+        c.update("UPDATE device SET push_token = ? WHERE id = ?", token, deviceId)
+    }
+
     companion object {
         const val DEVICE_NAME_MAX = 60
 

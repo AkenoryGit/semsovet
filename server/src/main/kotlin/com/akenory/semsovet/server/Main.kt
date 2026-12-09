@@ -24,6 +24,9 @@ import java.nio.file.Path
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.slf4j.LoggerFactory
 
 /** Версия сборки (0.1.N) — из манифеста файла сервера; при запуске из Gradle — «разработка». */
@@ -40,12 +43,16 @@ class Services(
     fileStore: FileStore = FileStore.temporary(),
     familyQuota: Long = FileRules.FAMILY_QUOTA,
     val previewer: Previewer = Previewer(),
+    /** Тихие пуши (шаг 1.9б): Android — FCM, iPhone — APNs; нет ключей — без пушей. */
+    pushers: Map<Platform, Pusher> = emptyMap(),
+    pushInterval: Long = PushQueue.INTERVAL_MS,
 ) {
     val logins = Logins()
     val accounts = Accounts()
     val families = Families(accounts)
     val sync = Sync(families)
-    val live = Live()
+    val pushes = PushQueue(database, pushers, CoroutineScope(SupervisorJob() + Dispatchers.IO), pushInterval)
+    val live = Live(pushes::changed)
     val files = FilesService(families, fileStore, familyQuota)
 }
 
@@ -120,7 +127,10 @@ fun main() {
         exitProcess(1)
     }
     log.info("Схема базы — версия ${database.schemaVersion}")
-    val services = Services(database, config.mailer(), config.minVersions, FileStore(Path.of(config.filesDir)), config.familyQuota)
+    val services = Services(
+        database, config.mailer(), config.minVersions, FileStore(Path.of(config.filesDir)), config.familyQuota,
+        pushers = config.pushers(),
+    )
     // Чистка — при запуске и раз в час: аккаунты, чьё удаление подошло (01-family п. 1.6), устаревшие приглашения
     // и QR-коды. Отдельный поток: запросы она не задерживает.
     Executors.newSingleThreadScheduledExecutor { Thread(it, "semsovet-purge").apply { isDaemon = true } }.scheduleWithFixedDelay({

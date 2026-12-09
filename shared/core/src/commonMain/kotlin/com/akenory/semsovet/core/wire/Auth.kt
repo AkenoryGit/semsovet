@@ -64,6 +64,20 @@ data class DeviceList(val devices: List<DeviceInfo>)
 @Serializable
 data class Done(val ok: Boolean = true)
 
+/**
+ * Токен тихих пушей этого телефона (шаг 1.9б): Android — FCM, iPhone — APNs; `null` — не будить.
+ * `POST` [PATH]; тот же токен у другого телефона сервер забывает (телефон переустановили, вошли заново).
+ */
+@Serializable
+data class PushTokenRequest(val token: String? = null) {
+    companion object {
+        const val PATH = "/auth/push"
+
+        /** Длиннее токенов FCM (~160 знаков) и APNs (64) с большим запасом. */
+        const val MAX_LENGTH = 4096
+    }
+}
+
 // ---------------------------------------------------------------- ошибки
 
 /**

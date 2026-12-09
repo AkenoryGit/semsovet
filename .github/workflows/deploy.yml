@@ -117,6 +117,36 @@ jobs:
           test "$(grep -cxF 'import /etc/caddy/sites/*.caddy' /etc/caddy/Caddyfile)" = 1
           health $N
           neighbours
+          # Ключи тихих пушей (шаг 1.9б), поддельные: выкладка привозит их файлом — ложатся в /etc/semsovet, файл
+          # удаляется, сервер после перезапуска видит оба; запуск без файла их не стирает, негодный ключ — стирает.
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out fcm-key.pem 2>/dev/null
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out apns-check.p8 2>/dev/null
+          python3 -I -c 'import json, sys; print(json.dumps({"type": "service_account", "project_id": "demo", "private_key": open(sys.argv[1]).read(), "client_email": "push@demo.example"}))' fcm-key.pem > fcm.json
+          printf 'FCM_SERVICE_ACCOUNT_B64=%s\nAPNS_KEY_B64=%s\nAPNS_KEY_ID=ABCDE12345\nAPNS_TEAM_ID=TEAM123456\n' "$(base64 -w0 fcm.json)" "$(base64 -w0 apns-check.p8)" > push.env
+          sudo SEMSOVET_TEST=1 SEMSOVET_PUSH_ENV="$PWD/push.env" bash deploy/setup.sh | tee setup.log
+          test ! -e push.env
+          grep -q '^ИТОГ: .*пуши — Android да, iPhone да' setup.log
+          test "$(sudo stat -c '%a %U:%G' /etc/semsovet/fcm.json)" = "640 root:semsovet"
+          test "$(sudo stat -c '%a %U:%G' /etc/semsovet/apns.p8)" = "640 root:semsovet"
+          sudo grep -qx 'SEMSOVET_FCM_CREDENTIALS="/etc/semsovet/fcm.json"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_APNS_KEY="/etc/semsovet/apns.p8"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_APNS_KEY_ID="ABCDE12345"' /etc/semsovet/semsovet.env
+          sudo grep -qx 'SEMSOVET_APNS_TEAM_ID="TEAM123456"' /etc/semsovet/semsovet.env
+          SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+          sudo systemctl restart semsovet
+          for _ in $(seq 1 60); do health $N 2>/dev/null && break; sleep 1; done
+          health $N
+          sudo journalctl -u semsovet --since "$SINCE" --no-pager -o cat | grep -q 'пуши: Android да, iPhone да'
+          sudo SEMSOVET_TEST=1 bash deploy/setup.sh | grep -q '^ИТОГ: .*пуши — Android да, iPhone да'
+          sudo grep -qx 'SEMSOVET_APNS_KEY_ID="ABCDE12345"' /etc/semsovet/semsovet.env
+          printf 'FCM_SERVICE_ACCOUNT_B64=%s\nAPNS_KEY_B64=%s\nAPNS_KEY_ID=ABCDE12345\nAPNS_TEAM_ID=TEAM123456\n' "$(echo '{"a": 1}' | base64 -w0)" "$(base64 -w0 apns-check.p8)" > push.env
+          sudo SEMSOVET_TEST=1 SEMSOVET_PUSH_ENV="$PWD/push.env" bash deploy/setup.sh | grep -q '^ИТОГ: .*пуши — Android нет, iPhone да'
+          sudo test ! -e /etc/semsovet/fcm.json
+          sudo grep -qx 'SEMSOVET_FCM_CREDENTIALS=""' /etc/semsovet/semsovet.env
+          sudo systemctl restart semsovet
+          for _ in $(seq 1 60); do health $N 2>/dev/null && break; sleep 1; done
+          health $N
+          neighbours
           # Пароль приложения Персоналки для того же ящика (SMTP и IMAP) главнее пароля Планово; для чужого ящика — нет.
           sudo install -d -m 755 /etc/trener
           printf '%s\n' 'TRENER_SMTP_USER="other@mail.ru"' 'TRENER_SMTP_PASSWORD="other-pass"' | sudo tee /etc/trener/trener.env >/dev/null
@@ -229,7 +259,7 @@ jobs:
           grep -q '^Копия базы, Семсовет: ' weekly.txt
           grep -q 'semsovet — [0-9]* МБ' weekly.txt
           echo "::$STOP::"
-          echo "::notice title=Проверка установки::установка, повтор, сайты Планово и Персоналки рядом, автоматический откат упавшей версии, ночная копия с пробой и письмо о её сбое, сторож: нехватка памяти, убийство из-за памяти, «снова в порядке» и недельная сводка — всё как надо"
+          echo "::notice title=Проверка установки::установка, повтор, ключи пушей, сайты Планово и Персоналки рядом, автоматический откат упавшей версии, ночная копия с пробой и письмо о её сбое, сторож: нехватка памяти, убийство из-за памяти, «снова в порядке» и недельная сводка — всё как надо"
 
       - name: Журнал при ошибке
         if: failure()
@@ -277,6 +307,9 @@ jobs:
         env:
           HOST: ${{ secrets.SEMSOVET_SERVER }}
           SSH_KEY: ${{ secrets.SEMSOVET_SSH_KEY }}
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          APNS_KEY: ${{ secrets.APNS_KEY }}
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
         run: |
           if [ -z "$HOST" ] || [ -z "$SSH_KEY" ]; then
             echo "::notice title=Выкладка::сервер ещё не подключён (нет секретов SEMSOVET_SERVER и SEMSOVET_SSH_KEY) — пропускаю"
@@ -294,7 +327,19 @@ jobs:
           chmod 600 ~/.ssh/deploy
           OPTS=(-i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
           tar -czf deploy.tar.gz deploy
-          if ! scp "${OPTS[@]}" semsovet-server.jar deploy.tar.gz "root@$HOST:/root/" 2> scp.log; then
+          # Ключи тихих пушей (шаг 1.9б) — JSON Firebase и .p8 Apple в несколько строк: на сервер одной строкой base64.
+          # Номер команды Apple — не секрет, он в Config.xcconfig. Файл читает setup.sh и сразу удаляет.
+          APNS_TEAM_ID=$(sed -n 's/^TEAM_ID = //p' iosApp/Configuration/Config.xcconfig | tr -d '[:space:]')
+          (
+            umask 077
+            printf 'FCM_SERVICE_ACCOUNT_B64=%s\n' "$([ -n "$FCM_SERVICE_ACCOUNT" ] && printf '%s' "$FCM_SERVICE_ACCOUNT" | base64 -w0 || true)"
+            printf 'APNS_KEY_B64=%s\n' "$([ -n "$APNS_KEY" ] && printf '%s' "$APNS_KEY" | base64 -w0 || true)"
+            printf 'APNS_KEY_ID=%s\n' "$(printf '%s' "$APNS_KEY_ID" | tr -d '[:space:]')"
+            printf 'APNS_TEAM_ID=%s\n' "$APNS_TEAM_ID"
+          ) > push.env
+          chmod 600 push.env
+          if ! scp "${OPTS[@]}" semsovet-server.jar deploy.tar.gz push.env "root@$HOST:/root/" 2> scp.log; then
+            rm -f push.env
             cat scp.log
             rm -f ~/.ssh/deploy
             hint=""
@@ -304,10 +349,13 @@ jobs:
             echo "::error title=Выкладка не удалась::Не зашли на сервер: $(grep -v '^Warning' scp.log | tail -1).$hint"
             exit 1
           fi
+          rm -f push.env
           if ! ssh "${OPTS[@]}" "root@$HOST" "set -e
             rm -rf /root/semsovet-deploy && mkdir /root/semsovet-deploy
             tar -xzf /root/deploy.tar.gz -C /root/semsovet-deploy
-            SEMSOVET_DOMAIN=$DOMAIN bash /root/semsovet-deploy/deploy/setup.sh
+            chmod 600 /root/push.env
+            SEMSOVET_DOMAIN=$DOMAIN SEMSOVET_PUSH_ENV=/root/push.env bash /root/semsovet-deploy/deploy/setup.sh
+            rm -f /root/push.env
             install -d /opt/semsovet/releases/$N
             install -m 644 /root/semsovet-server.jar /opt/semsovet/releases/$N/semsovet-server.jar
             rm -f /root/semsovet-server.jar /root/deploy.tar.gz
