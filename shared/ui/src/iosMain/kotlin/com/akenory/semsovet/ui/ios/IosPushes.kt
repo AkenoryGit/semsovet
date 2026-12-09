@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
 import platform.UIKit.UIApplication
+import platform.UIKit.registerForRemoteNotifications
 
 /**
  * Тихие пуши на iPhone (шаг 1.9в, как в Планово): вошли — попросить у iPhone токен APNs. Разрешения на уведомления
