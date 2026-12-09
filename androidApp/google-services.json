@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "659552881537",
+    "project_id": "semsovet-4e496",
+    "storage_bucket": "semsovet-4e496.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:659552881537:android:48baf6918d898d24767680",
+        "android_client_info": {
+          "package_name": "com.akenory.semsovet"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBIfdm-ctfva7LgALD9QgK63RUs25GHoPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
