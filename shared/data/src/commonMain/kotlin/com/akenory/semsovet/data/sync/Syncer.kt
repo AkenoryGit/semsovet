@@ -6,11 +6,14 @@ import com.akenory.semsovet.core.sync.PushResult
 import com.akenory.semsovet.core.sync.Scope
 import com.akenory.semsovet.core.wire.ErrorCodes
 import com.akenory.semsovet.core.wire.WireChange
+import com.akenory.semsovet.core.notify.Notice
+import com.akenory.semsovet.data.notify.NoticeWatcher
 import com.akenory.semsovet.data.account.Outcome
 import com.akenory.semsovet.data.account.Session
 import com.akenory.semsovet.data.account.SessionState
 import com.akenory.semsovet.data.net.ApiError
 import com.akenory.semsovet.data.net.SemsovetApi
+import kotlin.time.Clock
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +88,12 @@ enum class SyncStatus {
  * Приложение свёрнуто — [stop]: сокет закрывается, а будит телефон тихий пуш ([onPush], шаги 1.9б–1.9в); токен пушей
  * обмен сам сообщает серверу (`Session.registerPush`).
  */
-class Syncer(private val session: Session, private val scope: CoroutineScope) {
+class Syncer(
+    private val session: Session,
+    private val scope: CoroutineScope,
+    /** Показать уведомления о новом (шаг 1.9г): Android — `NotificationManager`, iPhone — `UNUserNotificationCenter`. */
+    private val onNotices: (List<Notice>) -> Unit = {},
+) {
     // Состояние обмена живёт в сессии: экраны читают его оттуда (строка «Нет связи» в «Покупках», шаг 3.3).
     private val _status = session.syncFlow
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -166,6 +174,7 @@ class Syncer(private val session: Session, private val scope: CoroutineScope) {
             val version = server.familyVersion
             if (version != null && version != session.family.state.value?.family?.version) session.family.refresh()
             _status.value = SyncStatus.DONE
+            notices()
             true
         } catch (e: CancellationException) {
             throw e
@@ -177,6 +186,21 @@ class Syncer(private val session: Session, private val scope: CoroutineScope) {
             _status.value = SyncStatus.FAILED
             false
         }
+    }
+
+    /**
+     * Уведомления о новом (шаг 1.9г): что пришло, телефон запоминает после каждого обмена, а показывает — только когда
+     * приложение свёрнуто (обмен по пушу или из виджета): в открытом приложении новое и так на экране.
+     */
+    private suspend fun notices() {
+        val notices = try {
+            NoticeWatcher(session).check(Clock.System.now().toEpochMilliseconds())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        if (notices.isNotEmpty() && job?.isActive != true) onNotices(notices)
     }
 
     /**

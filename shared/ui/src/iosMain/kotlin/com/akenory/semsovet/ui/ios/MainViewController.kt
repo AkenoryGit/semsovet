@@ -30,8 +30,8 @@ import platform.UIKit.popoverPresentationController
 /** Вход и данные телефона — одни на всё время жизни приложения (шаг 1.7а). */
 private val session: Session by lazy { iosSession() }
 
-/** Обмен с сервером (шаг 1.9а): пока приложение на экране — [appActive]. */
-private val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+/** Обмен с сервером (шаг 1.9а): пока приложение на экране — [appActive]; свёрнутое будит пуш (1.9в), новое — уведомлением (1.9г). */
+private val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default), onNotices = IosNotices::post) }
 
 private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

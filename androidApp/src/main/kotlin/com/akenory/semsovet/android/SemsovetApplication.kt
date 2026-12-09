@@ -28,7 +28,9 @@ class SemsovetApplication : Application() {
     }
 
     /** Обмен с сервером (шаг 1.9а): пока окно на экране — его включает и выключает [MainActivity]. */
-    val syncer: Syncer by lazy { Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    val syncer: Syncer by lazy {
+        Syncer(session, CoroutineScope(SupervisorJob() + Dispatchers.Default), onNotices = { AndroidNotices.post(this, it) })
+    }
 
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

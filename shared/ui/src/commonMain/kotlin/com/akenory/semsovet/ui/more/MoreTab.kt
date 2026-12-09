@@ -1,5 +1,7 @@
 package com.akenory.semsovet.ui.more
 
+import com.akenory.semsovet.core.layout.Tab
+import com.akenory.semsovet.core.layout.Layout
 import com.akenory.semsovet.ui.family.SwitchMark
 import com.akenory.semsovet.core.gifts.GiftReminders
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,8 @@ import kotlinx.datetime.TimeZone
 
 const val FAMILY_ROW_TAG = "more-family"
 const val REMINDERS_ROW_TAG = "more-reminders"
+const val NOTICE_SHOP_ROW_TAG = "more-notice-shop"
+const val NOTICE_GIFTS_ROW_TAG = "more-notice-gifts"
 
 /**
  * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
@@ -209,6 +213,28 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
                     modifier = Modifier.testTag(REMINDERS_ROW_TAG),
                     onClick = { session.setReminders(!reminders) },
                     trailing = { SwitchMark(reminders) },
+                )
+                // Уведомления о новом (шаг 1.9г) — на этом телефоне; у родственника «Покупок» нет — и строки нет.
+                val role = state?.family?.members?.firstOrNull { it.id == account.personId }?.role
+                if (Tab.SHOP in Layout.tabs(role)) {
+                    val noticeShop by session.noticeShop.collectAsState()
+                    ListRow(
+                        "Уведомления о покупках",
+                        "Что добавили в списки, кто идёт в магазин",
+                        leading = { RowIcon(Icons.Bag) },
+                        modifier = Modifier.testTag(NOTICE_SHOP_ROW_TAG),
+                        onClick = { session.setNoticeShop(!noticeShop) },
+                        trailing = { SwitchMark(noticeShop) },
+                    )
+                }
+                val noticeGifts by session.noticeGifts.collectAsState()
+                ListRow(
+                    "Уведомления о подарках",
+                    "Новые желания раз в день, кто что дарит",
+                    leading = { RowIcon(Icons.Gift) },
+                    modifier = Modifier.testTag(NOTICE_GIFTS_ROW_TAG),
+                    onClick = { session.setNoticeGifts(!noticeGifts) },
+                    trailing = { SwitchMark(noticeGifts) },
                 )
             }
             if (account.deleteAt == null) {

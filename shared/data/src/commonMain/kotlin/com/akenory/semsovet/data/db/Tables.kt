@@ -54,6 +54,9 @@ internal object Settings {
     /** Номер последней полученной правки журнала сервера. */
     const val CURSOR = "cursor"
 
+    /** Что уже показано уведомлениями о новом (шаг 1.9г). */
+    const val NOTICES = "notices"
+
     /** Первый обмен прошёл: с этого момента новые области догружаются целиком. */
     const val SYNCED = "synced"
 }

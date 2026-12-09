@@ -106,6 +106,25 @@ class Session(
         _shopDots.value = on
     }
 
+    private val _noticeShop = MutableStateFlow(box.read(NOTICE_SHOP) != OFF)
+    private val _noticeGifts = MutableStateFlow(box.read(NOTICE_GIFTS) != OFF)
+
+    /** Уведомления «Покупки» (шаг 1.9г): что добавили, кто идёт в магазин. На этом телефоне, включены по умолчанию. */
+    val noticeShop: StateFlow<Boolean> = _noticeShop.asStateFlow()
+
+    /** Уведомления «Подарки» (шаг 1.9г): новые желания, кто что дарит. На этом телефоне, включены по умолчанию. */
+    val noticeGifts: StateFlow<Boolean> = _noticeGifts.asStateFlow()
+
+    fun setNoticeShop(on: Boolean) {
+        box.write(NOTICE_SHOP, if (on) null else OFF)
+        _noticeShop.value = on
+    }
+
+    fun setNoticeGifts(on: Boolean) {
+        box.write(NOTICE_GIFTS, if (on) null else OFF)
+        _noticeGifts.value = on
+    }
+
     private val _pushToken = MutableStateFlow<String?>(null)
 
     /** Токен тихих пушей этого телефона (шаг 1.9в): Android — Firebase, iPhone — APNs; серверу его несёт [registerPush]. */
@@ -291,6 +310,8 @@ class Session(
         private const val SCREEN_ON = "screen_on"
         private const val SHOP_DOTS = "shop_dots"
         private const val PUSH_SENT = "push_sent"
+        private const val NOTICE_SHOP = "notice_shop"
+        private const val NOTICE_GIFTS = "notice_gifts"
         private const val OFF = "off"
         const val ACCOUNT = "account"
         const val FAMILY = "family"

@@ -82,6 +82,11 @@ class LocalStore private constructor(private val db: SemsovetDatabase, private v
 
     internal suspend fun synced(): Boolean = dao.setting(Settings.SYNCED) != null
 
+    /** Что телефон уже показал уведомлениями (шаг 1.9г, `Notices.encode`); стирается вместе с базой. */
+    internal suspend fun notices(): String? = dao.setting(Settings.NOTICES)
+
+    internal suspend fun setNotices(text: String) = dao.putSetting(SettingRow(Settings.NOTICES, text))
+
     internal suspend fun knownScopes(): Set<Scope> = dao.knownScopes().mapNotNullTo(mutableSetOf(), Scope::parse)
 
     /** Стереть области [drop] вместе с неотправленными правками в них и запомнить видимые [known]. */
