@@ -31,6 +31,7 @@ object AndroidNotices {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(NoticeKind.SHOP.name, "Покупки", NotificationManager.IMPORTANCE_LOW))
         manager.createNotificationChannel(NotificationChannel(NoticeKind.GIFTS.name, "Подарки", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(NoticeKind.MENU.name, "Меню", NotificationManager.IMPORTANCE_LOW))
         notices.forEach { notice ->
             // «Покупки» открывают вкладку «Покупки», остальное — приложение как было.
             val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

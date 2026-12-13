@@ -54,6 +54,7 @@ import com.akenory.semsovet.ui.family.SETTINGS
 import com.akenory.semsovet.ui.shell.LocalWide
 import com.akenory.semsovet.ui.shell.TopBar
 import com.akenory.semsovet.ui.shell.TwoPane
+import com.akenory.semsovet.ui.shell.TabIcons
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import com.akenory.semsovet.ui.theme.Spacing
 import kotlinx.datetime.TimeZone
@@ -62,6 +63,7 @@ const val FAMILY_ROW_TAG = "more-family"
 const val REMINDERS_ROW_TAG = "more-reminders"
 const val NOTICE_SHOP_ROW_TAG = "more-notice-shop"
 const val NOTICE_GIFTS_ROW_TAG = "more-notice-gifts"
+const val NOTICE_MENU_ROW_TAG = "more-notice-menu"
 
 /**
  * Что открыто в «Ещё» — строкой, чтобы пережить и сложение Fold, и выгрузку из памяти: "" — список,
@@ -236,6 +238,17 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
                     onClick = { session.setNoticeGifts(!noticeGifts) },
                     trailing = { SwitchMark(noticeGifts) },
                 )
+                if (Tab.MENU in Layout.tabs(role)) {
+                    val noticeMenu by session.noticeMenu.collectAsState()
+                    ListRow(
+                        "Уведомления о меню",
+                        "Вашу хотелку поставили в меню",
+                        leading = { RowIcon(TabIcons.Menu) },
+                        modifier = Modifier.testTag(NOTICE_MENU_ROW_TAG),
+                        onClick = { session.setNoticeMenu(!noticeMenu) },
+                        trailing = { SwitchMark(noticeMenu) },
+                    )
+                }
             }
             if (account.deleteAt == null) {
                 TextAction("Удалить аккаунт", onClick = {

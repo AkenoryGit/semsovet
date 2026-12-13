@@ -7,7 +7,9 @@ import com.akenory.semsovet.core.notify.Notices
 import com.akenory.semsovet.core.notify.ShopListNow
 import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.data.account.Session
+import com.akenory.semsovet.core.format.Dates
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
 
 /**
  * Уведомления о новом после обмена (шаг 1.9г): собрать, что сейчас на телефоне, сравнить с тем, что он уже видел
@@ -32,6 +34,11 @@ internal class NoticeWatcher(private val session: Session) {
             secrets = session.gifts.secretsOf(others).first().mapValues { (_, records) -> GiftSecrets.parse(records) },
             shopOn = session.noticeShop.value,
             giftsOn = session.noticeGifts.value,
+            // Родственнику область `menu` не приходит — у него здесь пусто.
+            wants = session.menu.wants().first(),
+            menuDays = session.menu.days().first(),
+            today = Dates.day(now, TimeZone.currentSystemDefault()),
+            menuOn = session.noticeMenu.value,
         )
         val store = session.store()
         val result = Notices.next(Notices.decode(store.notices()), input, now)

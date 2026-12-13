@@ -12,6 +12,7 @@ import com.akenory.semsovet.core.wire.WireJson
 import com.akenory.semsovet.data.sync.SyncStatus
 import com.akenory.semsovet.data.db.PhoneData
 import com.akenory.semsovet.data.gifts.GiftsRepo
+import com.akenory.semsovet.data.menu.MenuRepo
 import com.akenory.semsovet.data.shop.ShopRepo
 import com.akenory.semsovet.data.files.PhotosRepo
 import com.akenory.semsovet.data.net.ApiError
@@ -125,6 +126,26 @@ class Session(
         _noticeGifts.value = on
     }
 
+    private val _noticeMenu = MutableStateFlow(box.read(NOTICE_MENU) != OFF)
+
+    /** Уведомления «Меню» (шаг 4.1): «Твою хотелку поставили на четверг». На этом телефоне, включены по умолчанию. */
+    val noticeMenu: StateFlow<Boolean> = _noticeMenu.asStateFlow()
+
+    fun setNoticeMenu(on: Boolean) {
+        box.write(NOTICE_MENU, if (on) null else OFF)
+        _noticeMenu.value = on
+    }
+
+    private val _menuSnack = MutableStateFlow(box.read(MENU_SNACK) == ON)
+
+    /** Перекус в меню недели (04-menu п. 4.2): на этом телефоне, выключен по умолчанию. */
+    val menuSnack: StateFlow<Boolean> = _menuSnack.asStateFlow()
+
+    fun setMenuSnack(on: Boolean) {
+        box.write(MENU_SNACK, if (on) ON else null)
+        _menuSnack.value = on
+    }
+
     private val _pushToken = MutableStateFlow<String?>(null)
 
     /** Токен тихих пушей этого телефона (шаг 1.9в): Android — Firebase, iPhone — APNs; серверу его несёт [registerPush]. */
@@ -150,6 +171,7 @@ class Session(
     /** Подарки (этап 2): желания, позже — тайное. */
     val gifts: GiftsRepo = GiftsRepo(this)
     val shop: ShopRepo = ShopRepo(this)
+    val menu: MenuRepo = MenuRepo(this)
 
     /** Фото (шаг 2.2а): отправить, получить. */
     val photos: PhotosRepo = PhotosRepo(this)
@@ -312,6 +334,9 @@ class Session(
         private const val PUSH_SENT = "push_sent"
         private const val NOTICE_SHOP = "notice_shop"
         private const val NOTICE_GIFTS = "notice_gifts"
+        private const val NOTICE_MENU = "notice_menu"
+        private const val MENU_SNACK = "menu_snack"
+        private const val ON = "on"
         private const val OFF = "off"
         const val ACCOUNT = "account"
         const val FAMILY = "family"

@@ -2,11 +2,16 @@ package com.akenory.semsovet.core.notify
 
 import com.akenory.semsovet.core.gifts.Wish
 import com.akenory.semsovet.core.gifts.WishSecret
+import com.akenory.semsovet.core.menu.Dish
+import com.akenory.semsovet.core.menu.Meal
+import com.akenory.semsovet.core.menu.MenuDay
+import com.akenory.semsovet.core.menu.Want
 import com.akenory.semsovet.core.shop.ShopItem
 import com.akenory.semsovet.core.shop.ShopListMeta
 import com.akenory.semsovet.core.shop.ShopLists
 import com.akenory.semsovet.core.shop.ShopSummary
 import com.akenory.semsovet.core.shop.ShopTrips
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -120,6 +125,24 @@ class NoticesTest {
         assertTrue(off.notices.isEmpty())
         // Включили — старое не приходит.
         assertTrue(Notices.next(off.state, after.copy(shopOn = true, giftsOn = true), t0 + Notices.DAY_MS * 2).notices.isEmpty())
+    }
+
+    @Test
+    fun myWantPlannedBySomeoneElse() {
+        val today = LocalDate(2026, 12, 14)
+        val want = Want("w1", "Печёночный торт", "pasha", 1)
+        val alien = Want("w2", "Борщ", "anya", 1)
+        val before = NoticeInput("pasha", names, wants = listOf(want, alien), today = today)
+        fun day(wantId: String, by: String) = MenuDay(LocalDate(2026, 12, 17), mapOf(Meal.DINNER to Dish("x", wantId = wantId, by = by)))
+        val after = before.copy(menuDays = listOf(day("w1", "anya")))
+        val result = twice(before, after)
+        assertEquals(listOf("Твою хотелку «Печёночный торт» поставили на четверг"), result.notices.map { it.text })
+        assertEquals(NoticeKind.MENU, result.notices.single().kind)
+        // Повторно — тихо; сам поставил или чужая хотелка — тоже тихо; выключено — тихо.
+        assertTrue(Notices.next(result.state, after, t0 + 2000).notices.isEmpty())
+        assertTrue(twice(before, before.copy(menuDays = listOf(day("w1", "pasha")))).notices.isEmpty())
+        assertTrue(twice(before, before.copy(menuDays = listOf(day("w2", "tema")))).notices.isEmpty())
+        assertTrue(twice(before, after.copy(menuOn = false)).notices.isEmpty())
     }
 
     @Test

@@ -51,6 +51,8 @@ import com.akenory.semsovet.ui.gifts.GiftsTab
 import com.akenory.semsovet.ui.gifts.ShareOpener
 import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
+import com.akenory.semsovet.ui.menu.MenuRoutes
+import com.akenory.semsovet.ui.menu.MenuTab
 import com.akenory.semsovet.ui.more.MoreRoutes
 import com.akenory.semsovet.ui.more.MoreTab
 import com.akenory.semsovet.ui.shell.AppShell
@@ -125,6 +127,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     var moreRoute by rememberSaveable { mutableStateOf("") }
     var giftsRoute by rememberSaveable { mutableStateOf("") }
     var shopRoute by rememberSaveable { mutableStateOf("") }
+    var menuRoute by rememberSaveable { mutableStateOf("") }
     val familyState by session.family.state.collectAsState()
     var checked by remember(account.personId) { mutableStateOf(false) }
     LaunchedEffect(account.personId) {
@@ -138,6 +141,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
             moreRoute = ""
             giftsRoute = ""
             shopRoute = ""
+            menuRoute = ""
         }
         NewFamilyScreen(session, account, current.notice)
         return
@@ -153,13 +157,15 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
     val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
     val inGifts = tab == Tab.GIFTS && giftsRoute.isNotEmpty()
     val inShop = tab == Tab.SHOP && ShopRoutes.isOpen(shopRoute)
+    val inMenu = tab == Tab.MENU && MenuRoutes.isOpen(menuRoute)
     // Напоминания о поводах за 14 дней (шаг 2.9) — телефон ставит сам, при каждом открытии.
     GiftReminderPlanner(session, account, clock, zone)
-    backHandler(inMore || inGifts || inShop || tab != home) {
+    backHandler(inMore || inGifts || inShop || inMenu || tab != home) {
         when {
             inMore -> moreRoute = MoreRoutes.up(moreRoute)
             inGifts -> giftsRoute = GiftRoutes.up(giftsRoute)
             inShop -> shopRoute = ShopRoutes.up(shopRoute)
+            inMenu -> menuRoute = MenuRoutes.up(menuRoute)
             else -> saved = home.name
         }
     }
@@ -181,6 +187,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
             Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)
             Tab.SHOP -> ShopTab(session, account, shopRoute, onRoute = { shopRoute = it }, clock = clock)
+            Tab.MENU -> MenuTab(session, account, menuRoute, onRoute = { menuRoute = it }, clock = clock, zone = zone)
             else -> EmptyTab(shown)
         }
     }

@@ -26,6 +26,9 @@ object Dates {
     /** День в поясе [zone] для времени [millis] (миллисекунды от 1970 года, UTC). */
     fun day(millis: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(millis).toLocalDateTime(zone).date
 
+    /** «чт» — день недели коротко (хотелка «в меню на чт», 04-menu п. 4.1). */
+    fun weekday(date: LocalDate): String = WEEKDAYS.getValue(date.dayOfWeek)
+
     /** «вт 22.12» — день недели и число без года. */
     fun short(date: LocalDate): String = "${WEEKDAYS.getValue(date.dayOfWeek)} ${two(date.day)}.${two(date.month.ordinal + 1)}"
 

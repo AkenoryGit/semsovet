@@ -13,6 +13,6 @@
 
 ## Статус
 
-Этап 1 — каркас: приложение для Android собирается, вкладки пустые. Свежий APK для Android — в [релизе «Последняя сборка»](https://github.com/AkenoryGit/semsovet/releases/tag/latest-build).
+Готовы подарки (этап 2), покупки (этап 3) и меню с хотелками (этап 4); идёт пробное пользование семьёй (3.5). Впереди — сейф документов (этап 5) и «Главная» (этап 6). Android (Fold) и iPhone (TestFlight). Свежий APK для Android — в [релизе «Последняя сборка»](https://github.com/AkenoryGit/semsovet/releases/tag/latest-build).
 
 Сборка: `./gradlew check :androidApp:assembleDebug` (Java 21, Android SDK).

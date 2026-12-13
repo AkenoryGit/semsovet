@@ -55,7 +55,7 @@ class AppShellTest {
 
         onNodeWithTag(tabTag(Tab.MENU)).assertIsSelected()
         onNodeWithTag(tabTag(Tab.HOME)).assertIsNotSelected()
-        onNodeWithText("Здесь будет меню").assertExists()
+        onNodeWithTag(com.akenory.semsovet.ui.menu.MENU_WEEK_TAG).assertExists()
     }
 
     @Test
