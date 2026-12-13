@@ -51,6 +51,7 @@ import com.akenory.semsovet.ui.gifts.GiftsTab
 import com.akenory.semsovet.ui.gifts.ShareOpener
 import com.akenory.semsovet.ui.login.LoginFlow
 import com.akenory.semsovet.ui.login.UpdateScreen
+import com.akenory.semsovet.ui.home.HomeTab
 import com.akenory.semsovet.ui.menu.MenuRoutes
 import com.akenory.semsovet.ui.menu.MenuTab
 import com.akenory.semsovet.ui.more.MoreRoutes
@@ -187,59 +188,18 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
             Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)
             Tab.SHOP -> ShopTab(session, account, shopRoute, onRoute = { shopRoute = it }, clock = clock)
+            Tab.HOME -> HomeTab(session, account, clock, zone) { to, route ->
+                when (to) {
+                    Tab.SHOP -> shopRoute = route
+                    Tab.GIFTS -> giftsRoute = route
+                    Tab.MENU -> menuRoute = route
+                    Tab.MORE -> moreRoute = route
+                    Tab.HOME -> Unit
+                }
+                saved = to.name
+            }
             Tab.MENU -> MenuTab(session, account, menuRoute, onRoute = { menuRoute = it }, clock = clock, zone = zone)
-            else -> EmptyTab(shown)
         }
     }
 }
 
-/** Вкладка, раздела которой ещё нет (шаг 1.1): заголовок и пара слов, что здесь будет. */
-@Composable
-private fun EmptyTab(tab: Tab) {
-    val colors = SemsovetTheme.colors
-    val (title, text) = when (tab) {
-        Tab.HOME -> "Здесь будет «Сегодня»" to "Ближайшие праздники, что купить и что на ужин"
-        Tab.SHOP -> "Здесь будут покупки" to "Общие списки: кто купил — у всех отметилось"
-        Tab.GIFTS -> "Здесь будут подарки" to "Списки желаний и тайные голоса"
-        Tab.MENU -> "Здесь будет меню" to "Что готовим на неделю и хотелки"
-        Tab.MORE -> "Здесь будет остальное" to "Документы, семья, даты и настройки"
-    }
-    TwoPane(
-        list = {
-            Column(Modifier.fillMaxSize()) {
-                TopBar(tab.title)
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxSize().padding(Spacing.xxl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
-                ) {
-                    Box(
-                        Modifier.size(Sizes.iconTile).background(colors.blush, Corners.iconTile),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(TabIcons.of(tab), contentDescription = null, tint = colors.kumachText, modifier = Modifier.size(26.dp))
-                    }
-                    Text(title, style = SemsovetTheme.type.titleMedium, color = colors.ink, textAlign = TextAlign.Center)
-                    Text(
-                        text = text,
-                        modifier = Modifier.widthIn(max = 320.dp),
-                        style = SemsovetTheme.type.bodyMedium,
-                        color = colors.inkMuted,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        },
-        detail = {
-            Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Здесь откроется карточка: желание, рецепт, документ",
-                    modifier = Modifier.widthIn(max = 320.dp),
-                    style = SemsovetTheme.type.bodyMedium,
-                    color = colors.inkMuted,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        },
-    )
-}

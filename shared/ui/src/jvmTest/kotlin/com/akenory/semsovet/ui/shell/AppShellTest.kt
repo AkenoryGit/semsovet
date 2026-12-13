@@ -44,6 +44,8 @@ class AppShellTest {
 
         onNodeWithTag(RAIL_TAG).assertExists()
         onNodeWithTag(TAB_BAR_TAG).assertDoesNotExist()
+        // Главная — одной колонкой (карточки); две панели — в разделах, например в «Покупках».
+        onNodeWithTag(tabTag(Tab.SHOP)).performClick()
         onNodeWithTag(DETAIL_PANE_TAG).assertExists()
     }
 
