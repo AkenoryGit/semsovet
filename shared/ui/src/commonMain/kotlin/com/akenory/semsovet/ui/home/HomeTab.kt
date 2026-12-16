@@ -1,5 +1,8 @@
 package com.akenory.semsovet.ui.home
 
+import com.akenory.semsovet.ui.components.Art
+import com.akenory.semsovet.ui.components.Illustration
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,9 +133,12 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
         ) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 val hour = kotlin.time.Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).hour
-                Column(Modifier.padding(top = Spacing.m, bottom = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(Dates.short(today), style = SemsovetTheme.type.bodyLarge, color = SemsovetTheme.colors.inkMuted)
-                    Text(Today.greeting(hour, me?.name), style = SemsovetTheme.type.headlineMedium, color = SemsovetTheme.colors.ink, modifier = Modifier.semantics { heading() })
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Column(Modifier.weight(1f).padding(top = Spacing.m, bottom = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(Dates.short(today), style = SemsovetTheme.type.bodyLarge, color = SemsovetTheme.colors.inkMuted)
+                        Text(Today.greeting(hour, me?.name), style = SemsovetTheme.type.headlineMedium, color = SemsovetTheme.colors.ink, modifier = Modifier.semantics { heading() })
+                    }
+                    Illustration(Art.HOUSE, Modifier.size(82.dp))
                 }
                 familyState?.family?.let { family ->
                     androidx.compose.runtime.key(familyKey, family.version) {
@@ -148,13 +154,13 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                             card.title,
                             card.whenText,
                             card.leader?.let { "Лидер: «$it» · ${Today.votesText(card.votes)}" } ?: "Пока никто не голосовал",
-                            HOME_OCCASION_TAG,
+                            HOME_OCCASION_TAG, Art.GIFT,
                         ) { onOpen(Tab.GIFTS, card.personId?.let { GiftRoutes.person(it) } ?: "") }
                         is TodayCard.Shop -> HomeCard(
                             "Продукты — ${card.count}",
                             card.first.joinToString(", ") + if (card.count > card.first.size) " и ещё ${card.count - card.first.size}" else "",
                             null,
-                            HOME_SHOP_TAG,
+                            HOME_SHOP_TAG, Art.SHOP,
                             action = if (ShopTrips.canGo(meta, account.personId, now)) "Иду в магазин" else null,
                             onAction = { scope.launch { session.shop.goShopping(ShopLists.PRODUCTS, account.personId, clock()) } },
                         ) { onOpen(Tab.SHOP, "") }
@@ -162,9 +168,9 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                             "${card.meal.title} · ${card.dish}",
                             card.wantOf?.let { "хотелка: $it" } ?: MenuDays.onDay(today, today),
                             null,
-                            HOME_MENU_TAG,
+                            HOME_MENU_TAG, Art.MEAL,
                         ) { onOpen(Tab.MENU, MenuRoutes.WEEK) }
-                        is TodayCard.Fresh -> HomeCard("Новые хотелки", card.lines.joinToString("\n"), null, HOME_FRESH_TAG) { onOpen(Tab.MENU, MenuRoutes.WANTS) }
+                        is TodayCard.Fresh -> HomeCard("Новые хотелки", card.lines.joinToString("\n"), null, HOME_FRESH_TAG, Art.FAMILY) { onOpen(Tab.MENU, MenuRoutes.WANTS) }
                     }
                 }
             }
@@ -174,15 +180,18 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
 
 /** Карточка Главной: заголовок, подпись, до одного своего действия; нажатие по карточке открывает раздел. */
 @Composable
-private fun HomeCard(title: String, text: String, extra: String?, tag: String, action: String? = null, onAction: () -> Unit = {}, onClick: () -> Unit) {
+private fun HomeCard(title: String, text: String, extra: String?, tag: String, art: Art, action: String? = null, onAction: () -> Unit = {}, onClick: () -> Unit) {
     val colors = SemsovetTheme.colors
     Card(Modifier.clip(Corners.card).clickable(role = Role.Button, onClick = onClick).testTag(tag)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(title, style = SemsovetTheme.type.titleMedium, color = colors.ink)
-            if (text.isNotEmpty()) Text(text, style = SemsovetTheme.type.bodyLarge, color = colors.inkMuted)
-            if (extra != null) Text(extra, style = SemsovetTheme.type.bodySmall.copy(fontWeight = FontWeight.Medium), color = colors.kumachText)
-            if (action != null) {
-                Row(Modifier.fillMaxWidth()) { TextAction(action, onClick = onAction, modifier = Modifier.testTag(HOME_GO_TAG)) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Illustration(art, Modifier.size(64.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(title, style = SemsovetTheme.type.titleMedium, color = colors.ink)
+                if (text.isNotEmpty()) Text(text, style = SemsovetTheme.type.bodyLarge, color = colors.inkMuted)
+                if (extra != null) Text(extra, style = SemsovetTheme.type.bodySmall.copy(fontWeight = FontWeight.Medium), color = colors.kumachText)
+                if (action != null) {
+                    Row(Modifier.fillMaxWidth()) { TextAction(action, onClick = onAction, modifier = Modifier.testTag(HOME_GO_TAG)) }
+                }
             }
         }
     }

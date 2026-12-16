@@ -1,5 +1,8 @@
 package com.akenory.semsovet.ui.garage
 
+import com.akenory.semsovet.ui.components.Art
+import com.akenory.semsovet.ui.components.Illustration
+import com.akenory.semsovet.ui.components.carArt
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,14 +43,20 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
     val members = family.members.filterNot { it.left }
     val phone = LocalPhone.current
 
-    fun refresh() {
+    fun refresh(enter: Boolean = false) {
         busy = true
         error = ""
         selected = null
         page = Page.LIST
         scope.launch {
             when (val result = session.garage()) {
-                is Outcome.Ok -> cars = result.value.cars
+                is Outcome.Ok -> {
+                    cars = result.value.cars
+                    if (open && enter) cars.singleOrNull()?.let {
+                        selected = it
+                        page = Page.CAR
+                    }
+                }
                 is Outcome.Failed -> {
                     cars = emptyList()
                     error = result.message
@@ -78,16 +87,20 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
-    ElevatedCard(onClick = { open = true; if (!busy) refresh() }, modifier = Modifier.fillMaxWidth().testTag("garage")) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Гараж", style = MaterialTheme.typography.titleLarge)
-            val alerts = cars.flatMap { car -> car.alerts(today).map { car.name + " · " + it.title } }
-            Text(when {
-                alerts.isNotEmpty() -> alerts.take(3).joinToString("\n")
-                cars.isNotEmpty() -> cars.joinToString(" · ") { it.name }
-                else -> "Автомобили и обслуживание"
-            })
+    LaunchedEffect(Unit) { refresh(enter = true) }
+    ElevatedCard(onClick = { open = true; if (!busy) refresh(enter = true) }, modifier = Modifier.fillMaxWidth().testTag("garage")) {
+        Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Illustration(cars.singleOrNull()?.let { carArt(it.name) } ?: Art.GARAGE, Modifier.size(76.dp, 54.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Гараж", style = MaterialTheme.typography.titleLarge)
+                val alerts = cars.flatMap { car -> car.alerts(today).map { car.name + " · " + it.title } }
+                Text(when {
+                    alerts.isNotEmpty() -> alerts.take(3).joinToString("\n")
+                    cars.isNotEmpty() -> cars.joinToString(" · ") { it.name }
+                    else -> "Автомобили и обслуживание"
+                })
+            }
         }
     }
     if (!open) return
@@ -105,7 +118,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
             Column(Modifier.safeContentPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = ::back, enabled = !busy) { Text(if (page == Page.LIST) "Закрыть" else "Назад") }
-                    TextButton(onClick = ::refresh, enabled = !busy) { Text("Обновить список") }
+                    TextButton(onClick = { refresh() }, enabled = !busy) { Text("Обновить список") }
                 }
                 Text(page.label, style = MaterialTheme.typography.headlineSmall)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -124,6 +137,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                             items(cars.sortedBy { it.name }, key = { it.id }) { vehicle ->
                                 OutlinedCard(onClick = { selected = vehicle; page = Page.CAR }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
+                                        Illustration(carArt(vehicle.name), Modifier.fillMaxWidth().height(104.dp))
                                         Text(vehicle.name, style = MaterialTheme.typography.titleLarge)
                                         Text("${vehicle.km} км · Дел: ${vehicle.tasks.size} · Срочных и по сроку: ${vehicle.alerts(today).size}")
                                         Text("За год — " + rubles(vehicle.spent(today.take(4))))
@@ -161,6 +175,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                         if (page != Page.EDIT) Text(car.name, style = MaterialTheme.typography.titleLarge)
                         when (page) {
                             Page.CAR -> {
+                                Illustration(carArt(car.name), Modifier.fillMaxWidth().height(136.dp))
                                 Text("${car.km} км · " + when {
                                     me == car.owner -> "Владелец"
                                     canEdit -> "Редактор"

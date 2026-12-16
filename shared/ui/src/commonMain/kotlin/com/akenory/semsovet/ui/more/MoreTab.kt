@@ -1,5 +1,8 @@
 package com.akenory.semsovet.ui.more
 
+import com.akenory.semsovet.ui.components.Art
+import com.akenory.semsovet.ui.components.Illustration
+import androidx.compose.foundation.layout.size
 import com.akenory.semsovet.core.layout.Tab
 import com.akenory.semsovet.core.layout.Layout
 import com.akenory.semsovet.ui.family.SwitchMark
@@ -201,7 +204,7 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
                 ListRow(
                     "Семья",
                     state?.family?.let { FamilyTexts.summary(it) } ?: "Люди, приглашения, мои телефоны",
-                    leading = { RowIcon(Icons.UserPlus) },
+                    leading = { Illustration(Art.FAMILY, Modifier.size(44.dp)) },
                     modifier = Modifier.testTag(FAMILY_ROW_TAG),
                     selected = selected,
                     onClick = onFamily,
@@ -211,7 +214,7 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
                 ListRow(
                     "Напоминать о праздниках",
                     "За ${GiftReminders.DAYS_BEFORE} дней до дня рождения и праздника — пора решить подарок",
-                    leading = { RowIcon(Icons.Bell) },
+                    leading = { Illustration(Art.DATE, Modifier.size(44.dp)) },
                     modifier = Modifier.testTag(REMINDERS_ROW_TAG),
                     onClick = { session.setReminders(!reminders) },
                     trailing = { SwitchMark(reminders) },

@@ -7,6 +7,19 @@ import kotlin.test.assertFalse
 
 @OptIn(ExperimentalTestApi::class)
 class GarageUiTest {
+    @Test fun singleCarOpensDirectly() = runComposeUiTest {
+        val phone = TestPhone()
+        val account = checkNotNull(phone.session.family.state.value).account
+        val car = com.akenory.semsovet.core.wire.Car("golf", account.personId, "Volkswagen Golf V", version = 1)
+        phone.server.garageCars[car.id] = car
+        showApp(phone, dark = true)
+        waitForText("Гараж")
+        onNodeWithTag("garage").performClick()
+        waitForText("Нужно сделать", substring = true)
+        onNodeWithText("Назад").performClick()
+        waitForText("Добавить автомобиль")
+    }
+
     @Test fun createAndReopen() = runComposeUiTest {
         val phone = TestPhone()
         showApp(phone)
