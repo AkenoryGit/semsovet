@@ -1,5 +1,7 @@
 package com.akenory.semsovet.ui.more
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.ElevatedCard
 import com.akenory.semsovet.ui.components.Art
 import com.akenory.semsovet.ui.components.Illustration
 import androidx.compose.foundation.layout.size
@@ -98,6 +100,7 @@ fun MoreTab(
     session: Session,
     account: Account,
     route: String,
+    navigate: (Tab) -> Unit,
     onRoute: (String) -> Unit,
     clock: () -> Long,
     zone: TimeZone,
@@ -157,7 +160,7 @@ fun MoreTab(
                     scroll = familyScroll,
                     zone = zone,
                 )
-                else -> MoreMenu(session, account, selected = false, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
+                else -> MoreMenu(session, account, navigate = navigate, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
             }
         },
         detail = {
@@ -181,7 +184,7 @@ fun MoreTab(
 
 /** Список «Ещё»: кто вошёл, «Семья», «Удалить аккаунт». Документы, даты и настройки придут со своими шагами. */
 @Composable
-private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFamily: () -> Unit, zone: TimeZone) {
+private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit, onFamily: () -> Unit, zone: TimeZone) {
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
     val calls = remember { FamilyCalls(scope) }
@@ -199,16 +202,33 @@ private fun MoreMenu(session: Session, account: Account, selected: Boolean, onFa
             val email = account.email
             val title = account.name.ifBlank { email ?: "Вы вошли" }
             val subtitle = if (account.name.isNotBlank()) email else "Вы вошли по этой почте"
+            val permitted = Layout.tabs(state?.family?.members?.find { it.id == account.personId }?.role)
+            val sections = listOfNotNull(
+                Triple("Семья", Art.FAMILY, null),
+                Triple("Гараж", Art.GARAGE, Tab.GARAGE),
+                Triple("Подарки", Art.GIFT, Tab.GIFTS),
+                Triple("Покупки", Art.SHOP, Tab.SHOP).takeIf { Tab.SHOP in permitted },
+                Triple("Меню", Art.MEAL, Tab.MENU).takeIf { Tab.MENU in permitted },
+            )
+            sections.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                    pair.forEach { (name, art, dest) ->
+                        ElevatedCard(
+                            onClick = { if (dest == null) onFamily() else navigate(dest) },
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag(
+                                if (dest == null) FAMILY_ROW_TAG else "more-" + dest.name.lowercase()),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Illustration(art, Modifier.fillMaxWidth().height(80.dp))
+                                Text(name, style = SemsovetTheme.type.titleMedium)
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Настройки", style = SemsovetTheme.type.titleMedium)
             Group {
                 ListRow(title, subtitle, leading = { RowIcon(Icons.User) })
-                ListRow(
-                    "Семья",
-                    state?.family?.let { FamilyTexts.summary(it) } ?: "Люди, приглашения, мои телефоны",
-                    leading = { Illustration(Art.FAMILY, Modifier.size(44.dp)) },
-                    modifier = Modifier.testTag(FAMILY_ROW_TAG),
-                    selected = selected,
-                    onClick = onFamily,
-                )
                 // Напоминания о поводах (шаг 2.9) — на этом телефоне.
                 val reminders by session.reminders.collectAsState()
                 ListRow(

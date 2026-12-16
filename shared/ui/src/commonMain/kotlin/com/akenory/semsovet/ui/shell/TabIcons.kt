@@ -41,6 +41,7 @@ internal object TabIcons {
         Tab.SHOP -> Shop
         Tab.GIFTS -> Gifts
         Tab.MENU -> Menu
+        Tab.GARAGE -> outline("Гараж", "M3 19V9l9-6 9 6v10M6 19V10h12v9M6 14h12M6 18h12")
         Tab.MORE -> More
     }
 

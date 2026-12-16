@@ -10,7 +10,7 @@ import com.akenory.semsovet.core.family.Role
  */
 object Layout {
     /** Вкладки по роли (01-family п. 1.3, шаг 2.9): родственнику — только «Подарки» и «Ещё». Первая — «домашняя». */
-    fun tabs(role: Role?): List<Tab> = if (role == Role.RELATIVE) listOf(Tab.GIFTS, Tab.MORE) else Tab.entries
+    fun tabs(role: Role?): List<Tab> = if (role == Role.RELATIVE) listOf(Tab.GIFTS, Tab.MORE) else Tab.entries - Tab.GARAGE
 
     const val WIDE_FROM_DP: Int = 600
 
@@ -38,6 +38,7 @@ enum class Tab(val title: String) {
     SHOP("Покупки"),
     GIFTS("Подарки"),
     MENU("Меню"),
+    GARAGE("Гараж"),
     MORE("Ещё"),
     ;
 

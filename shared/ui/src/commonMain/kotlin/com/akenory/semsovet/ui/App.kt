@@ -152,8 +152,9 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
         return
     }
     // Родственнику — только «Подарки» и «Ещё» (шаг 2.9); «домашняя» вкладка — первая из его вкладок.
-    val tabs = Layout.tabs(current?.family?.members?.firstOrNull { it.id == account.personId }?.role)
-    val home = tabs.first()
+    val defaults = Layout.tabs(current?.family?.members?.firstOrNull { it.id == account.personId }?.role)
+    val tabs = defaults + Tab.GARAGE
+    val home = defaults.first()
     val tab = Tab.fromSaved(saved).takeIf { it in tabs } ?: home
     val inMore = tab == Tab.MORE && moreRoute.isNotEmpty()
     val inGifts = tab == Tab.GIFTS && giftsRoute.isNotEmpty()
@@ -183,9 +184,14 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
         if (wanted in tabs) saved = wanted.name
         IncomingTabs.shared.take()
     }
-    AppShell(selected = tab, onSelect = { saved = it.name }, tabs = tabs, badges = if (Tab.SHOP in tabs) mapOf(Tab.SHOP to toBuy) else emptyMap()) { shown ->
+    AppShell(selected = tab, onSelect = { saved = it.name }, tabs = defaults, badges = if (Tab.SHOP in tabs) mapOf(Tab.SHOP to toBuy) else emptyMap()) { shown ->
         when (shown) {
-            Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, clock = clock, zone = zone)
+            Tab.GARAGE -> current?.family?.let {
+                com.akenory.semsovet.ui.garage.GarageCard(session, it, account.personId,
+                    com.akenory.semsovet.core.format.Dates.day(clock(), zone).toString(), standalone = true,
+                    close = { saved = Tab.MORE.name })
+            }
+            Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, navigate = { saved = it.name }, clock = clock, zone = zone)
             Tab.GIFTS -> GiftsTab(session, account, giftsRoute, onRoute = { giftsRoute = it }, clock = clock, zone = zone)
             Tab.SHOP -> ShopTab(session, account, shopRoute, onRoute = { shopRoute = it }, clock = clock)
             Tab.HOME -> HomeTab(session, account, clock, zone) { to, route ->
@@ -194,7 +200,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
                     Tab.GIFTS -> giftsRoute = route
                     Tab.MENU -> menuRoute = route
                     Tab.MORE -> moreRoute = route
-                    Tab.HOME -> Unit
+                    Tab.HOME, Tab.GARAGE -> Unit
                 }
                 saved = to.name
             }

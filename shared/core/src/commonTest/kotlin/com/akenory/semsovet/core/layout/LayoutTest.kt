@@ -41,7 +41,7 @@ class LayoutTest {
     fun tabsInSpecOrder() {
         assertEquals(
             listOf("Главная", "Покупки", "Подарки", "Меню", "Ещё"),
-            Tab.entries.map { it.title },
+            Layout.tabs(null).map { it.title },
         )
     }
 
@@ -55,7 +55,7 @@ class LayoutTest {
     @Test
     fun relativeSeesOnlyGifts() {
         assertEquals(listOf(Tab.GIFTS, Tab.MORE), Layout.tabs(com.akenory.semsovet.core.family.Role.RELATIVE))
-        assertEquals(Tab.entries, Layout.tabs(com.akenory.semsovet.core.family.Role.CHILD))
-        assertEquals(Tab.entries, Layout.tabs(null))
+        assertEquals(Tab.entries - Tab.GARAGE, Layout.tabs(com.akenory.semsovet.core.family.Role.CHILD))
+        assertEquals(Tab.entries - Tab.GARAGE, Layout.tabs(null))
     }
 }

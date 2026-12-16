@@ -96,7 +96,7 @@ fun AppShell(
     selected: Tab,
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
-    tabs: List<Tab> = Tab.entries,
+    tabs: List<Tab> = Tab.entries - Tab.GARAGE,
     badges: Map<Tab, Int> = emptyMap(),
     content: @Composable (Tab) -> Unit,
 ) {

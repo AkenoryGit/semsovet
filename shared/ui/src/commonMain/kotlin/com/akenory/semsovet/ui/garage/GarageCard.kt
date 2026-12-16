@@ -31,8 +31,8 @@ private enum class Page(val label: String) {
 }
 
 @Composable
-fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) {
-    var open by remember { mutableStateOf(false) }
+fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, standalone: Boolean = false, close: () -> Unit = {}) {
+    var open by remember { mutableStateOf(standalone) }
     var cars by remember { mutableStateOf(emptyList<Car>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -89,7 +89,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
     }
 
     LaunchedEffect(Unit) { refresh(enter = true) }
-    ElevatedCard(onClick = { open = true; if (!busy) refresh(enter = true) }, modifier = Modifier.fillMaxWidth().testTag("garage")) {
+    if (!standalone) ElevatedCard(onClick = { open = true; if (!busy) refresh(enter = true) }, modifier = Modifier.fillMaxWidth().testTag("garage")) {
         Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Illustration(cars.singleOrNull()?.let { carArt(it.name) } ?: Art.GARAGE, Modifier.size(76.dp, 54.dp))
@@ -109,7 +109,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
         if (busy) return
         error = ""
         when {
-            page == Page.LIST -> open = false
+            page == Page.LIST -> if (standalone) close() else open = false
             page == Page.CAR || selected?.version == 0L -> { selected = null; page = Page.LIST }
             else -> page = Page.CAR
         }
