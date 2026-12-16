@@ -56,8 +56,9 @@ object Sizes {
     val sheetHandle = 32.dp
 }
 
-/** Скругления. Кнопки и чипы — «таблетки», плитки товаров — 18, карточки — 22, шторки — 28 сверху. */
+/** Скругления. Чипы — «таблетки», главные кнопки — 16, плитки товаров — 18, карточки — 22, шторки — 28 сверху. */
 object Corners {
+    val action = RoundedCornerShape(16.dp)
     val pill = RoundedCornerShape(percent = 50)
     val checkbox = RoundedCornerShape(8.dp)
     val field = RoundedCornerShape(14.dp)

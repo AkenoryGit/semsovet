@@ -100,7 +100,7 @@ fun TextInput(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(Sizes.field)
+                        .heightIn(min = Sizes.field)
                         .clip(Corners.field)
                         .background(colors.tile)
                         .border(width, color, Corners.field)
@@ -122,7 +122,7 @@ fun TextInput(
 /** Группа строк: общая карточка со скруглением 22, строки через 1 dp. */
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(Corners.card), verticalArrangement = Arrangement.spacedBy(1.dp), content = content)
+    Column(modifier.fillMaxWidth().clip(Corners.card).border(1.dp, SemsovetTheme.colors.line, Corners.card), verticalArrangement = Arrangement.spacedBy(1.dp), content = content)
 }
 
 /**

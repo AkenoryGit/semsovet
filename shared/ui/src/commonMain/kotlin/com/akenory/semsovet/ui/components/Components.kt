@@ -25,6 +25,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -64,24 +68,67 @@ import org.jetbrains.compose.resources.painterResource
 // Общие компоненты по дизайн-системе (docs/design.md → «Компоненты»): главная кнопка, текстовая, поле,
 // плитка значка, верхняя панель со «Назад», знак «7Я» и надпись «СЕМСОВЕТ».
 
-/**
- * Главная кнопка: Кумач, белая надпись, 56 dp, «таблетка». Одна на экране. «Выключенной» нет (цветов
- * «выключено» в дизайн-системе нет): пока идёт запрос ([busy]), нажатие ничего не делает.
- */
+/** Высота растёт с размером текста. Во время запроса сохраняем подпись и блокируем повторное нажатие. */
 @Composable
-fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false) {
+fun MainButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    enabled: Boolean = true,
+) {
     val colors = SemsovetTheme.colors
-    Box(
+    Row(
         modifier = modifier
             .heightIn(min = Sizes.mainButton)
-            .clip(Corners.pill)
-            .background(colors.kumach)
-            .clickable(role = Role.Button, onClick = { if (!busy) onClick() })
-            .padding(horizontal = Spacing.xl),
-        contentAlignment = Alignment.Center,
+            .clip(Corners.action)
+            .background(if (enabled || busy) colors.kumach else colors.sunken)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = SemsovetTheme.type.labelLarge, color = colors.onKumach, maxLines = 2)
+        if (busy) CircularProgressIndicator(Modifier.size(Sizes.iconSmall), color = colors.onKumach, strokeWidth = 2.dp)
+        Text(text, style = SemsovetTheme.type.labelLarge, textAlign = TextAlign.Center,
+            color = if (enabled || busy) colors.onKumach else colors.inkMuted)
     }
+}
+
+/** Поле с постоянной подписью внутри рамки. Ошибка остаётся рядом с вводом и доступна диктору. */
+@Composable
+internal fun FormField(
+    label: String,
+    value: String,
+    maxLength: Int,
+    multiline: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text,
+    error: String? = null,
+    change: (String) -> Unit,
+) {
+    val colors = SemsovetTheme.colors
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= maxLength) change(it) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        textStyle = SemsovetTheme.type.bodyLarge,
+        shape = Corners.field,
+        singleLine = !multiline,
+        minLines = if (multiline) 3 else 1,
+        maxLines = if (multiline) 8 else 1,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard,
+            imeAction = if (multiline) ImeAction.Default else ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        isError = error != null,
+        supportingText = if (error == null) null else { { Text(error, color = colors.kumachText) } },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.tile, unfocusedContainerColor = colors.tile, errorContainerColor = colors.tile,
+            focusedBorderColor = colors.kumach, unfocusedBorderColor = colors.outline, errorBorderColor = colors.kumachText,
+            focusedLabelColor = colors.kumachText, unfocusedLabelColor = colors.inkMuted, errorLabelColor = colors.kumachText,
+            focusedTextColor = colors.ink, unfocusedTextColor = colors.ink, errorTextColor = colors.ink,
+        ),
+    )
 }
 
 /**
@@ -175,7 +222,7 @@ fun EmailField(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(Sizes.field)
+                        .heightIn(min = Sizes.field)
                         .clip(Corners.field)
                         .background(colors.tile)
                         .border(width, color, Corners.field)
@@ -201,8 +248,8 @@ fun EmailField(
 @Composable
 fun IconTile(icon: ImageVector, size: Dp = Sizes.avatar, modifier: Modifier = Modifier) {
     val colors = SemsovetTheme.colors
-    Box(modifier.size(size).clip(Corners.iconTile).background(colors.sunken), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(Sizes.icon))
+    Box(modifier.size(size).clip(Corners.iconTile).background(colors.pineSoft), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = colors.pineText, modifier = Modifier.size(Sizes.icon))
     }
 }
 
@@ -276,7 +323,10 @@ fun AppMark(size: Dp, modifier: Modifier = Modifier) {
 /** Карточка: Плитка, скругление 22, внутри 16, без тени. */
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(Corners.card).background(SemsovetTheme.colors.tile).padding(Spacing.card)) {
+    Column(modifier.fillMaxWidth().clip(Corners.card)
+        .background(SemsovetTheme.colors.tile)
+        .border(1.dp, SemsovetTheme.colors.line, Corners.card)
+        .padding(Spacing.card)) {
         content()
     }
 }

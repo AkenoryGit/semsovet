@@ -1,5 +1,6 @@
 package com.akenory.semsovet.ui.garage
 
+import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.Art
 import com.akenory.semsovet.ui.components.Illustration
 import com.akenory.semsovet.ui.components.carArt
@@ -129,10 +130,10 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                     if (car == null) {
                         LazyColumn(verticalArrangement = gap) {
                             item {
-                                Button(enabled = !busy, onClick = {
+                                MainButton("Добавить автомобиль", modifier = Modifier.fillMaxWidth(), busy = busy, onClick = {
                                     selected = Car(Ids.newId(), me, "")
                                     page = Page.EDIT
-                                }) { Text("Добавить автомобиль") }
+                                })
                             }
                             items(cars.sortedBy { it.name }, key = { it.id }) { vehicle ->
                                 OutlinedCard(onClick = { selected = vehicle; page = Page.CAR }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -183,7 +184,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                                 })
                                 if (car.info.isNotEmpty()) Text(car.info)
                                 car.alerts(today).forEach { Text("• " + it.title, color = MaterialTheme.colorScheme.error) }
-                                if (canEdit) Button(onClick = { task = null; page = Page.ENTRY }) { Text("Добавить запись") }
+                                if (canEdit) MainButton("Добавить запись", { task = null; page = Page.ENTRY }, Modifier.fillMaxWidth())
                                 for (dest in listOf(Page.TODO, Page.LOG, Page.MONEY, Page.DOCS, Page.PDF)) {
                                     OutlinedButton(onClick = { page = dest }, modifier = Modifier.fillMaxWidth()) {
                                         Text(dest.label + if (dest == Page.TODO) " · ${car.tasks.size}" else "")
@@ -215,7 +216,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                                 Text("В отчёте будут даты, виды работ и пробег. Проверьте текст перед отправкой.")
                                 Toggle("Показывать стоимость", costs) { costs = it }
                                 Toggle("Включить название авто, заголовки и заметки", notes) { notes = it }
-                                Button(enabled = !busy, onClick = {
+                                MainButton("Поделиться PDF", modifier = Modifier.fillMaxWidth(), busy = busy, onClick = {
                                     busy = true
                                     scope.launch {
                                         when (val result = session.garagePdf(car.id, costs, notes)) {
@@ -225,7 +226,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String) 
                                         }
                                         busy = false
                                     }
-                                }) { Text("Поделиться PDF") }
+                                })
                             }
                             else -> Unit
                         }
