@@ -21,6 +21,7 @@ val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toI
 version = "0.1.$buildNumber"
 
 dependencies {
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation(project(":shared:core"))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
@@ -91,4 +92,9 @@ tasks.register<Jar>("serverJar") {
 tasks.test {
     useJUnit()
     environment("LC_ALL", "C.UTF-8")
+}
+
+// Кириллица в сервисной книжке, тот же шрифт, что в приложении.
+tasks.processResources {
+    from(rootProject.file("shared/ui/src/commonMain/composeResources/font/inter_regular.ttf"))
 }

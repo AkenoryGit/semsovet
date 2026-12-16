@@ -1,5 +1,12 @@
 package com.akenory.semsovet.ui.ios
 
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.create
+import platform.Foundation.writeToFile
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUUID
+import platform.Foundation.NSURL
 import androidx.compose.ui.window.ComposeUIViewController
 import com.akenory.semsovet.core.wire.Platform
 import com.akenory.semsovet.data.account.Session
@@ -110,6 +117,18 @@ interface QrResult {
 
 /** «Поделиться» — шторка iPhone, «Скопировать» — общий буфер обмена, камера для QR — [scanner], фото — [IosPhotos]. */
 private class IosPhone(private val scanner: QrScanner?) : PhoneActions {
+    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+    override fun sharePdf(bytes: ByteArray): Boolean {
+        val owner = controller ?: return false
+        val path = NSTemporaryDirectory().trimEnd('/') + "/semsovet-" + NSUUID().UUIDString + ".pdf"
+        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+        if (!data.writeToFile(path, atomically = true)) return false
+        val sheet = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(path)), applicationActivities = null)
+        sheet.popoverPresentationController?.sourceView = owner.view
+        owner.presentViewController(sheet, animated = true, completion = null)
+        return true
+    }
+
     var controller: UIViewController? = null
     private val photos = IosPhotos()
 

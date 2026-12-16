@@ -163,6 +163,8 @@ class FamilyTest {
         save(owner, changed.copy(everyone = false, editors = emptySet())).ok<Car>()
         assertTrue(list(editor).isEmpty())
         assertEquals(403, get(path, editor.token).status.value)
+        assertEquals(403, get("/garage/a/pdf", editor.token).status.value)
+        assertEquals(200, get("/garage/a/pdf", owner.token).status.value)
         assertEquals(403, save(editor, changed).status.value)
     }
 

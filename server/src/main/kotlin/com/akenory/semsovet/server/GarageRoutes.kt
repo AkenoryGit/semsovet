@@ -20,6 +20,19 @@ private fun Connection.car(family: String, id: String): Car? =
 private fun denied(): Nothing = throw Errors.forbidden("Нет доступа к автомобилю")
 
 fun Route.garage(s: Services) {
+    get("/garage/{id}/pdf") {
+        val me = call.device(s).personId
+        val id = call.parameters["id"]!!
+        val car = s.database.tx { c ->
+            c.car(c.activeFamily(me), id)?.takeIf { it.sees(me) } ?: denied()
+        }
+        val query = call.request.queryParameters
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            car.serviceBook(query["costs"] == "true", query["notes"] == "true")
+        }
+        call.respond(GarageFile(Base64.getEncoder().encodeToString(result)))
+    }
+
     get("/garage") {
         val me = call.device(s).personId
         call.respond(s.database.tx { c ->

@@ -118,6 +118,17 @@ class MainActivity : ComponentActivity() {
  * Создаётся в `onCreate`: окна выбора регистрируются до показа экрана.
  */
 class AndroidPhone(private val activity: ComponentActivity) : PhoneActions {
+    override fun sharePdf(bytes: ByteArray): Boolean {
+        val dir = File(activity.cacheDir, "service-books").apply { mkdirs() }
+        val file = File.createTempFile("semsovet-", ".pdf", dir)
+        file.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.photos", file)
+        val send = Intent(Intent.ACTION_SEND).setType("application/pdf")
+            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        activity.startActivity(Intent.createChooser(send, null))
+        return true
+    }
+
     private var picked: ((List<Photo>) -> Unit)? = null
     private var failed: ((String) -> Unit)? = null
     private var max = 1
