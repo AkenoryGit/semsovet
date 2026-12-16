@@ -215,6 +215,18 @@ internal fun TaskForm(car: Car, members: List<MemberInfo>, task: GarageTask?, so
 @Composable
 internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllowed: Boolean, focus: String?,
                    edit: (GarageTask?) -> Unit, finish: (GarageTask) -> Unit, save: (Car) -> Unit) {
+    var done by remember { mutableStateOf(false) }
+    Choices(listOf(false, true), done, { if (it) "Выполненные" else "Открытые" }) { done = it }
+    if (done) {
+        val history = car.entries.filter { it.completedTask != null }.sortedByDescending { it.date }
+        if (history.isEmpty()) Text("Пока нет выполненных дел")
+        history.forEach { entry ->
+            Text(entry.title, style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(entry.date, entry.km?.let { "$it км" }, entry.cost?.let(::rubles)).joinToString(" · "))
+            car.entries.find { it.id == entry.source }?.let { Text("По записи «${it.title}»") }
+        }
+        return
+    }
     if (editAllowed) MainButton("Добавить дело", { edit(null) }, Modifier.fillMaxWidth())
     if (car.tasks.isEmpty()) Text("Дел пока нет")
     val ordered = car.ordered()
@@ -223,9 +235,10 @@ internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllow
         if (editAllowed) TextButton({ finish(due) }) { Text("Записать выполнение") }
     }
     ordered.forEachIndexed { index, task ->
+        if (ordered.getOrNull(index - 1)?.priority != task.priority)
+            Text(task.priority.label, style = MaterialTheme.typography.titleLarge)
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text(task.priority.label, color = MaterialTheme.colorScheme.primary)
                 Text(task.title, style = MaterialTheme.typography.titleMedium)
                 task.estimate?.let { Text("Оценка — " + rubles(it)) }
                 task.due?.let { Text("К $it") }
@@ -241,6 +254,9 @@ internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllow
                     if (index > 0 && ordered[index - 1].priority == task.priority) TextButton(onClick = {
                         save(car.copy(tasks = ordered.toMutableList().apply { add(index - 1, removeAt(index)) }))
                     }) { Text("Выше") }
+                    if (ordered.getOrNull(index + 1)?.priority == task.priority) TextButton(onClick = {
+                        save(car.copy(tasks = ordered.toMutableList().apply { add(index + 1, removeAt(index)) }))
+                    }) { Text("Ниже") }
                 }
             }
         }

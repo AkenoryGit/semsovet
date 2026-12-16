@@ -82,7 +82,8 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                 is Outcome.Ok -> {
                     cars = cars.filterNot { it.id == car.id } + result.value
                     selected = result.value
-                    page = Page.CAR
+                    if (page != Page.TODO) page = Page.CAR
+                    focus = null
                     error = ""
                 }
                 is Outcome.Failed -> error = result.message
