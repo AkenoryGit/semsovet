@@ -1,6 +1,10 @@
 package com.akenory.semsovet.ui.garage
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,17 +48,67 @@ private fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, cho
     }
 }
 
+@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
 @Composable
-internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Boolean, save: (Car) -> Unit) {
+internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Boolean, save: (Car, String?) -> Unit) {
     val active = members.map { it.id }.toSet()
     var draft by remember { mutableStateOf(car.copy(readers = car.readers.intersect(active), editors = car.editors.intersect(active))) }
     var km by remember { mutableStateOf(car.km.toString()) }
     val mileage = km.toIntOrNull() ?: -1
     val minimum = car.entries.maxOfOrNull { it.km ?: 0 } ?: 0
     val warning = if (mileage < minimum) "Укажите пробег не меньше $minimum км" else null
-    Field("Марка, модель и год", draft.name, 120) { draft = draft.copy(name = it) }
+    val phone = LocalPhone.current
+    var image by remember { mutableStateOf<ByteArray?>(null) }
+    var failure by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf(car.year?.toString().orEmpty()) }
+    var hex by remember { mutableStateOf((car.paint ?: 0x173660).toString(16).padStart(6, '0')) }
+    val yearOk = year.isEmpty() || year.toIntOrNull() in 1886..2100
+    val colorOk = hex.matches(Regex("[0-9a-fA-F]{6}"))
+    fun choose(make: String, model: String) {
+        draft = draft.copy(make = make, model = model, body = catalogue[make]?.get(model)?.name.orEmpty())
+        if (model == "Golf V" && year.isBlank()) year = "2006"
+    }
+    Field("Название автомобиля", draft.name, 120) { draft = draft.copy(name = it) }
+    Field("Марка", draft.make, 40) { choose(it, "") }
+    Choices(catalogue.keys.toList(), draft.make, { it }) { choose(it, "") }
+    Field("Модель", draft.model, 60) { choose(draft.make, it) }
+    catalogue[draft.make]?.let { models ->
+        Choices(models.keys.toList(), draft.model, { it }) { choose(draft.make, it) }
+    }
+    Field("Год выпуска", year, 4, keyboard = KeyboardType.Number, error = if (yearOk) null else "Год от 1886 до 2100") { year = it }
+    Choices(Body.entries, draft.shape(), { it.label }) { draft = draft.copy(body = it.name) }
+    val palette = listOf(0x173660,0x222326,0xf5f4ed,0xabb1b6,0xb32630,0x216451,0xf1ad27,0x704638,0x5589c1)
+    val names = listOf("Тёмно-синий","Чёрный","Белый","Серебристый","Красный","Зелёный","Жёлтый","Коричневый","Голубой")
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        palette.forEachIndexed { index, rgb ->
+            TextButton({ draft = draft.copy(paint = rgb); hex = rgb.toString(16).padStart(6, '0') }) {
+                Box(Modifier.size(20.dp).background(Color(0xff000000.toInt() or rgb), androidx.compose.foundation.shape.CircleShape))
+                Text(" " + names[index])
+            }
+        }
+    }
+    Field("Цвет HEX", hex, 6, error = if (colorOk) null else "Шесть знаков, например 173660") {
+        hex = it
+        if (it.matches(Regex("[0-9a-fA-F]{6}"))) draft = draft.copy(paint = it.toInt(16))
+    }
+    val preview = remember(image) { image?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
+    if (preview != null) Image(preview, "Обложка", Modifier.fillMaxWidth().height(160.dp))
+    else VehicleArt(draft, Modifier.fillMaxWidth().height(146.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        for (camera in listOf(false, true)) TextButton({
+            phone.pickPhotos(camera, 1, { picked ->
+                picked.firstOrNull()?.let { image = it.full; draft = draft.copy(cover = true); failure = "" }
+            }, { failure = it })
+        }) { Text(if (camera) "Снять авто" else "Выбрать обложку") }
+        if (draft.cover) TextButton({ image = null; draft = draft.copy(cover = false) }) { Text("Вернуть рисунок") }
+    }
+    if (failure.isNotBlank()) Text(failure)
+    Field("Госномер", draft.plate, 20) { draft = draft.copy(plate = it) }
+    Field("VIN", draft.vin, 17) { draft = draft.copy(vin = it.uppercase()) }
+    Field("Двигатель", draft.engine, 80) { draft = draft.copy(engine = it) }
+    val display = draft.name.trim().ifBlank { listOf(draft.make, draft.model, year).filter { it.isNotBlank() }.joinToString(" ") }
     Field("Пробег, км", km, 8, keyboard = KeyboardType.Number, error = warning) { km = it }
-    Field("Номер, VIN, двигатель, покупка и заметки", draft.info, 3000, multiline = true) { draft = draft.copy(info = it) }
+    Field("Покупка и заметки", draft.info, 3000, multiline = true) { draft = draft.copy(info = it) }
     if (car.owner == me) {
         Text("Кому доступна машина", style = MaterialTheme.typography.titleMedium)
         Toggle("Вся семья, включая новых участников", draft.everyone) {
@@ -75,10 +129,10 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
         }
     }
     MainButton("Сохранить автомобиль", modifier = Modifier.fillMaxWidth(), busy = busy,
-        enabled = draft.name.isNotBlank() && warning == null, onClick = {
-        save(draft.copy(name = draft.name.trim(), km = mileage, tasks = draft.tasks.map {
+        enabled = yearOk && colorOk && (draft.name + draft.make + draft.model).isNotBlank() && warning == null, onClick = {
+        save(draft.copy(name = display, year = year.toIntOrNull(), km = mileage, tasks = draft.tasks.map {
             it.copy(assigned = it.assigned?.takeIf { id -> id in active && draft.sees(id) })
-        }))
+        }), image?.let { Base64.encode(it) })
     })
 }
 

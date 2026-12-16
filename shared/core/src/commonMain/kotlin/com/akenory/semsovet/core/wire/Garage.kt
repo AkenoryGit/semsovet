@@ -28,6 +28,8 @@ data class ServiceEntry(
     val source: String? = null,
     val photo: Boolean = false,
     val author: String = "",
+    val extraPhotos: Int = 0,
+    val completedTask: String? = null,
 )
 
 @Serializable
@@ -59,6 +61,7 @@ data class Car(
     val entries: List<ServiceEntry> = emptyList(),
     val tasks: List<GarageTask> = emptyList(),
     val version: Long = 0,
+    val cover: Boolean = false,
     val make: String = "", val model: String = "", val year: Int? = null,
     val plate: String = "", val vin: String = "", val engine: String = "",
     val body: String = "", val paint: Int? = null,
@@ -80,7 +83,7 @@ data class Car(
         )
         return copy(
             km = maxOf(km, entry.km ?: 0),
-            entries = entries + entry,
+            entries = entries + entry.copy(completedTask = completed),
             tasks = tasks.filterNot { it.id == completed } + listOfNotNull(followUp),
         )
     }
@@ -96,10 +99,13 @@ data class Car(
         fun title(value: String) = value.isNotBlank() && value.length <= 120
         val ids = entries.map { it.id }.toSet()
         val all = entries.map { it.id } + tasks.map { it.id }
-        return title(name) && info.length <= 3000 && km in 0..99999999 &&
+        return make.length <= 40 && model.length <= 60 && plate.length <= 20 && vin.length <= 17 &&
+            engine.length <= 80 && body.length <= 24 && (year == null || year in 1886..2100) &&
+            (paint == null || paint in 0..0xffffff) && title(name) && info.length <= 3000 && km in 0..99999999 &&
             entries.size <= 2000 && tasks.size <= 500 && all.distinct().size == all.size &&
             (all + id).all { it.matches(Regex("[a-zA-Z0-9-]{1,64}")) } &&
-            entries.all { title(it.title) && date(it.date) && amount(it.cost) && it.details.length <= 3000 &&
+            entries.all { it.extraPhotos in 0..3 && (it.photo || it.extraPhotos == 0) &&
+                (it.completedTask == null || it.completedTask.length <= 64) && title(it.title) && date(it.date) && amount(it.cost) && it.details.length <= 3000 &&
                 (it.km == null || it.km in 0..km) && (it.source == null || it.source in ids) } &&
             tasks.all { title(it.title) && amount(it.estimate) && (it.due == null || date(it.due)) &&
                 (it.everyKm == null || it.everyKm in 1..999999) &&
@@ -110,7 +116,8 @@ data class Car(
 }
 
 @Serializable data class Garage(val cars: List<Car>)
-@Serializable data class GarageWrite(val car: Car, val jpeg: String? = null)
+@Serializable data class GarageWrite(val car: Car, val jpeg: String? = null,
+    val extras: List<String> = emptyList(), val coverJpeg: String? = null, val removeCover: Boolean = false)
 @Serializable data class GarageFile(val data: String)
 
 fun rubles(value: Long) = "${value / 100},${(value % 100).toString().padStart(2, '0')} ₽"

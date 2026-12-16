@@ -30,7 +30,7 @@ class GarageUiTest {
         waitForText("Добавить автомобиль")
         waitUntil(timeoutMillis = 5000) { onAllNodes(hasText("Добавить автомобиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Добавить автомобиль").performClick()
-        onNodeWithText("Марка, модель и год").performTextInput("Семейный автомобиль")
+        onNodeWithText("Название автомобиля").performTextInput("Семейный автомобиль")
         onNodeWithText("Только я").assertExists()
         onNodeWithText("Сохранить автомобиль").performScrollTo().performClick()
         waitForText("Нужно сделать", substring = true)

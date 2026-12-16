@@ -98,7 +98,12 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
         throw Errors.badRequest("Добавляйте по одной записи без изменения истории")
     val entry = next.entries.getOrNull(history.size)
     if ((entry?.photo == true) != (write.jpeg != null)) throw Errors.badRequest("Проверьте фотографию")
-    val saved = next.copy(version = next.version + 1,
+    if (write.extras.size != (entry?.extraPhotos ?: 0) ||
+        (write.coverJpeg != null && write.removeCover)) throw Errors.badRequest("Проверьте снимки")
+    if (entry?.completedTask != null && (entry.completedTask !in prior || next.tasks.any { it.id == entry.completedTask }))
+        throw Errors.badRequest("Проверьте выполненное дело")
+    val saved = next.copy(cover = write.coverJpeg != null || (!write.removeCover && old?.cover == true),
+        version = next.version + 1,
         readers = next.readers.intersect(people),
         editors = next.editors.intersect(people),
         tasks = next.tasks.map { task -> task.copy(assigned = task.assigned?.takeIf { it in people }) },
@@ -107,13 +112,21 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
     if (json.toByteArray().size > 512 * 1024) throw Errors.limit("Книга обслуживания заполнена")
     update("""INSERT INTO garage_car(family_id,id,payload) VALUES(?,?,?)
         ON CONFLICT(family_id,id) DO UPDATE SET payload=EXCLUDED.payload""", family, next.id, json)
-    if (write.jpeg != null) {
-        val bytes = runCatching { Base64.getDecoder().decode(write.jpeg) }.getOrNull()
+    // Подчёркивание запрещено в идентификаторах записей. Служебные ключи не пересекаются со старыми.
+    if (write.coverJpeg != null || write.removeCover)
+        update("DELETE FROM garage_photo WHERE family_id=? AND car_id=? AND entry_id=?", family, next.id, "_cover")
+    val images = buildMap {
+        write.coverJpeg?.let { put("_cover", it) }
+        write.jpeg?.let { put(entry!!.id, it) }
+        write.extras.forEachIndexed { index, image -> put(entry!!.id + "_" + index, image) }
+    }
+    for ((key, image) in images) {
+        val bytes = runCatching { Base64.getDecoder().decode(image) }.getOrNull()
         if (bytes == null || bytes.size !in 4..4_194_304 || !validJpeg(bytes))
             throw Errors.badRequest("Нужен снимок JPEG до 4 МБ")
         val used = queryOne("SELECT coalesce(sum(octet_length(jpeg)),0) FROM garage_photo WHERE family_id=?", family) { it.getLong(1) }!!
         if (used + bytes.size > 256L * 1024 * 1024) throw Errors.limit("В гараже уже 256 МБ фотографий")
-        update("INSERT INTO garage_photo VALUES(?,?,?,?)", family, next.id, entry!!.id, bytes)
+        update("INSERT INTO garage_photo VALUES(?,?,?,?)", family, next.id, key, bytes)
     }
     return saved
 }

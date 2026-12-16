@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.akenory.semsovet.core.family.Profile
 import com.akenory.semsovet.core.layout.Tab
@@ -38,10 +39,10 @@ class RemindersUiTest {
 
         onNodeWithTag(tabTag(Tab.MORE)).performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(REMINDERS_ROW_TAG)).fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag(REMINDERS_ROW_TAG).performClick()
+        onNodeWithTag(REMINDERS_ROW_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { phone.actions.alarms.isEmpty() }
         assertEquals(false, phone.session.reminders.value)
-        onNodeWithTag(REMINDERS_ROW_TAG).performClick()
+        onNodeWithTag(REMINDERS_ROW_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { phone.actions.alarms.isNotEmpty() }
     }
 
@@ -54,11 +55,11 @@ class RemindersUiTest {
         onNodeWithTag(tabTag(Tab.MORE)).performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(NOTICE_SHOP_ROW_TAG)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(true, phone.session.noticeShop.value)
-        onNodeWithTag(NOTICE_SHOP_ROW_TAG).performClick()
+        onNodeWithTag(NOTICE_SHOP_ROW_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { !phone.session.noticeShop.value }
-        onNodeWithTag(NOTICE_GIFTS_ROW_TAG).performClick()
+        onNodeWithTag(NOTICE_GIFTS_ROW_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { !phone.session.noticeGifts.value }
-        onNodeWithTag(NOTICE_GIFTS_ROW_TAG).performClick()
+        onNodeWithTag(NOTICE_GIFTS_ROW_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { phone.session.noticeGifts.value }
     }
 }

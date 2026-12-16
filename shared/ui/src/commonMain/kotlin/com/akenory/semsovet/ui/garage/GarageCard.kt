@@ -70,7 +70,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
         }
     }
 
-    fun save(car: Car, photo: String?) {
+    fun save(car: Car, photo: String?, cover: String? = null, extras: List<String> = emptyList()) {
         if (busy) return
         if (!car.valid()) {
             error = "Проверьте название, дату, пробег и доступ исполнителя"
@@ -78,7 +78,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
         }
         busy = true
         scope.launch {
-            when (val result = session.saveCar(GarageWrite(car, photo))) {
+            when (val result = session.saveCar(GarageWrite(car, photo, extras, cover, selected?.cover == true && !car.cover))) {
                 is Outcome.Ok -> {
                     cars = cars.filterNot { it.id == car.id } + result.value
                     selected = result.value
@@ -126,7 +126,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                             items(cars.sortedBy { it.name }, key = { it.id }) { vehicle ->
                                 OutlinedCard(onClick = { selected = vehicle; page = Page.CAR }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
-                                        Illustration(carArt(vehicle.name), Modifier.fillMaxWidth().height(104.dp))
+                                        if (vehicle.cover) Snapshot(session, vehicle.id, "_cover") else VehicleArt(vehicle, Modifier.fillMaxWidth().height(104.dp))
                                         Text(vehicle.name, style = MaterialTheme.typography.titleLarge)
                                         Text("${vehicle.km} км · Дел: ${vehicle.tasks.size} · Срочных и по сроку: ${vehicle.alerts(today).size}")
                                         Text("За год — " + rubles(vehicle.spent(today.take(4))))
@@ -164,11 +164,26 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                         if (page != Page.EDIT) Text(car.name, style = MaterialTheme.typography.titleLarge)
                         when (page) {
                             Page.CAR -> {
-                                Illustration(carArt(car.name), Modifier.fillMaxWidth().height(136.dp))
+                                if (car.cover) Snapshot(session, car.id, "_cover") else VehicleArt(car, Modifier.fillMaxWidth().height(136.dp))
                                 Text("${car.km} км · " + when {
                                     me == car.owner -> "Владелец"
                                     canEdit -> "Редактор"
                                     else -> "Только просмотр"
+                                })
+                                val details = listOfNotNull(car.make, car.model, car.year?.toString(), car.plate, car.vin, car.engine)
+                                    .filter { it.isNotBlank() }.joinToString(" · ")
+                                if (details.isNotBlank()) Text(details)
+                                Text("За год · " + rubles(car.spent(today.take(4))))
+                                Text(when {
+                                    car.everyone -> "Вся семья"
+                                    car.readers.isEmpty() && car.editors.isEmpty() -> "Только владелец"
+                                    else -> "Выбранные участники"
+                                })
+                                val service = car.tasks.filter { it.everyKm != null || it.everyMonths != null || it.title.startsWith("ТО") }
+                                Text(when {
+                                    service.isEmpty() -> "ТО не запланировано"
+                                    service.any { it.reached(today, car.km) } -> "Пора на ТО"
+                                    else -> "ТО · " + service.joinToString { listOfNotNull(it.due, it.atKm?.let { km -> "$km км" }).joinToString(" / ").ifEmpty { it.title } }
                                 })
                                 if (car.info.isNotEmpty()) Text(car.info)
                                 car.alerts(today).forEach { Text("• " + it.title, color = MaterialTheme.colorScheme.error) }
@@ -180,8 +195,8 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                 }
                                 if (canEdit) TextButton(onClick = { page = Page.EDIT }) { Text("Изменить автомобиль и пробег") }
                             }
-                            Page.EDIT -> CarForm(car, members, me, busy) { save(it, null) }
-                            Page.ENTRY -> EntryForm(car, task, today, busy, ::save)
+                            Page.EDIT -> CarForm(car, members, me, busy) { updated, image -> save(updated, null, image) }
+                            Page.ENTRY -> EntryForm(car, task, today, busy) { updated, image -> save(updated, image) }
                             Page.TASK -> TaskForm(car, members, task, source, busy) { save(it, null) }
                             Page.TODO -> Tasks(car, members, today, canEdit && !busy, focus?.second,
                                 edit = { task = it; source = it?.source; page = Page.TASK },
@@ -228,8 +243,8 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun Snapshot(session: Session, car: String, entry: String) {
-    var show by remember { mutableStateOf(false) }
-    TextButton(onClick = { show = !show }) { Text(if (show) "Скрыть фото" else "Открыть фото") }
+    var show by remember(entry) { mutableStateOf(entry == "_cover") }
+    if (entry != "_cover") TextButton(onClick = { show = !show }) { Text(if (show) "Скрыть фото" else "Открыть фото") }
     if (show) {
         var bitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
         var status by remember { mutableStateOf("Загрузка…") }
