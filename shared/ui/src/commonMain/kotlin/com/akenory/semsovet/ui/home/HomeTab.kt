@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import com.akenory.semsovet.core.wire.Car
+import com.akenory.semsovet.data.account.Outcome
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -141,14 +143,40 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                     Illustration(Art.HOUSE, Modifier.size(82.dp))
                 }
                 familyState?.family?.let { family ->
-                    androidx.compose.runtime.key(familyKey, family.version) {
-                        com.akenory.semsovet.ui.garage.GarageCard(session, family, account.personId, today.toString())
+                    key(familyKey, family.version) {
+                        var target by remember { mutableStateOf<Pair<String, String>?>(null) }
+                        var vehicles by remember { mutableStateOf(emptyList<Car>()) }
+                        LaunchedEffect(target, today) {
+                            while (target == null) {
+                                vehicles = (session.garage() as? Outcome.Ok)?.value?.cars.orEmpty()
+                                kotlinx.coroutines.delay(60_000)
+                            }
+                        }
+                        val alerts = vehicles.flatMap { car -> car.alerts(today.toString()).map { car to it } }
+                            .sortedWith(compareBy({ it.second.priority }, { it.second.due ?: "9999" }))
+                        alerts.forEach { (car, task) ->
+                            HomeCard(car.name, task.title, task.due ?: task.atKm?.let { "$it км" } ?: task.priority.label,
+                                "garage-" + task.id, com.akenory.semsovet.ui.components.carArt(car.name)) {
+                                target = car.id to task.id
+                            }
+                        }
+                        target?.let {
+                            com.akenory.semsovet.ui.garage.GarageCard(session, family, account.personId, today.toString(), it) {
+                                vehicles = emptyList()
+                                target = null
+                            }
+                        }
+                        if (cards.isEmpty() && alerts.isEmpty()) Quiet(tabs, onOpen)
                     }
                 }
-                if (cards.isEmpty()) {
-                    Quiet(tabs, onOpen)
-                }
-                cards.forEach { card ->
+                cards.sortedBy {
+                    when (it) {
+                        is TodayCard.Occasion -> if (it.whenText.endsWith("сегодня", true)) 0 else 3
+                        is TodayCard.Menu -> if (hour < 19) 1 else 2
+                        is TodayCard.Shop -> if (hour < 19) 2 else 1
+                        is TodayCard.Fresh -> 4
+                    }
+                }.forEach { card ->
                     when (card) {
                         is TodayCard.Occasion -> HomeCard(
                             card.title,

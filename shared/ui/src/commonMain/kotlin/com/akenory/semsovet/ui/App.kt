@@ -191,7 +191,7 @@ private fun SignedInApp(session: Session, account: Account, backHandler: BackHan
         when (shown) {
             Tab.GARAGE -> current?.family?.let {
                 com.akenory.semsovet.ui.garage.GarageCard(session, it, account.personId,
-                    com.akenory.semsovet.core.format.Dates.day(clock(), zone).toString(), standalone = true,
+                    com.akenory.semsovet.core.format.Dates.day(clock(), zone).toString(), 
                     close = { saved = Tab.MORE.name })
             }
             Tab.MORE -> MoreTab(session, account, moreRoute, onRoute = { moreRoute = it }, navigate = { saved = it.name }, bar = bar, change = { session.writeTabs(prefKey, it); preference = it }, clock = clock, zone = zone)

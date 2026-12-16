@@ -31,8 +31,8 @@ private enum class Page(val label: String) {
 }
 
 @Composable
-fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, standalone: Boolean = false, close: () -> Unit = {}) {
-    var open by remember { mutableStateOf(standalone) }
+fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, target: Pair<String, String>? = null, close: () -> Unit = {}) {
+    var focus by remember { mutableStateOf(target) }
     var cars by remember { mutableStateOf(emptyList<Car>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -53,9 +53,12 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
             when (val result = session.garage()) {
                 is Outcome.Ok -> {
                     cars = result.value.cars
-                    if (open && enter) cars.singleOrNull()?.let {
-                        selected = it
-                        page = Page.CAR
+                    if (enter) {
+                        val pick = focus
+                        selected = if (pick == null) cars.singleOrNull() else cars.find { c ->
+                            c.id == pick.first && c.alerts(today).any { it.id == pick.second }
+                        }
+                        if (selected != null) page = if (pick == null) Page.CAR else Page.TODO
                     }
                 }
                 is Outcome.Failed -> {
@@ -89,27 +92,12 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
     }
 
     LaunchedEffect(Unit) { refresh(enter = true) }
-    if (!standalone) ElevatedCard(onClick = { open = true; if (!busy) refresh(enter = true) }, modifier = Modifier.fillMaxWidth().testTag("garage")) {
-        Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Illustration(cars.singleOrNull()?.let { carArt(it.name) } ?: Art.GARAGE, Modifier.size(76.dp, 54.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Гараж", style = MaterialTheme.typography.titleLarge)
-                val alerts = cars.flatMap { car -> car.alerts(today).map { car.name + " · " + it.title } }
-                Text(when {
-                    alerts.isNotEmpty() -> alerts.take(3).joinToString("\n")
-                    cars.isNotEmpty() -> cars.joinToString(" · ") { it.name }
-                    else -> "Автомобили и обслуживание"
-                })
-            }
-        }
-    }
-    if (!open) return
     fun back() {
         if (busy) return
         error = ""
+        focus = null
         when {
-            page == Page.LIST -> if (standalone) close() else open = false
+            page == Page.LIST -> close()
             page == Page.CAR || selected?.version == 0L -> { selected = null; page = Page.LIST }
             else -> page = Page.CAR
         }
@@ -195,7 +183,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                             Page.EDIT -> CarForm(car, members, me, busy) { save(it, null) }
                             Page.ENTRY -> EntryForm(car, task, today, busy, ::save)
                             Page.TASK -> TaskForm(car, members, task, source, busy) { save(it, null) }
-                            Page.TODO -> Tasks(car, members, today, canEdit && !busy,
+                            Page.TODO -> Tasks(car, members, today, canEdit && !busy, focus?.second,
                                 edit = { task = it; source = it?.source; page = Page.TASK },
                                 finish = { task = it; page = Page.ENTRY },
                                 save = { save(it, null) })

@@ -150,11 +150,15 @@ internal fun TaskForm(car: Car, members: List<MemberInfo>, task: GarageTask?, so
 }
 
 @Composable
-internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllowed: Boolean,
+internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllowed: Boolean, focus: String?,
                    edit: (GarageTask?) -> Unit, finish: (GarageTask) -> Unit, save: (Car) -> Unit) {
     if (editAllowed) MainButton("Добавить дело", { edit(null) }, Modifier.fillMaxWidth())
     if (car.tasks.isEmpty()) Text("Дел пока нет")
     val ordered = car.ordered()
+    ordered.find { it.id == focus }?.let { due ->
+        Text("Напоминание · " + due.title, style = MaterialTheme.typography.titleLarge)
+        if (editAllowed) TextButton({ finish(due) }) { Text("Записать выполнение") }
+    }
     ordered.forEachIndexed { index, task ->
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
