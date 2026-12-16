@@ -1,5 +1,7 @@
 package com.akenory.semsovet.server
 
+import com.akenory.semsovet.core.wire.*
+import com.akenory.semsovet.data.account.Outcome
 import com.akenory.semsovet.core.family.Links
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.sync.Scope
@@ -72,6 +74,32 @@ import kotlinx.coroutines.withTimeout
  * только разрешённые области, подарки человеку на его телефон не попадают.
  */
 class PhonesThroughServerTest {
+    @Test
+    fun garageAcrossPhones() = phones {
+        val demo = ivanovy()
+        val owner = phone(demo.pasha, "Fold").session
+        val editor = phone(demo.anya, "iPhone").session
+        val other = phone(demo.nina, "Нина").session
+        suspend fun Session.listCars() = (garage() as Outcome.Ok).value.cars
+        suspend fun Session.write(car: Car) = (saveCar(GarageWrite(car)) as Outcome.Ok).value
+        owner.write(Car("one", demo.pashaId, "Первая"))
+        val shared = owner.write(Car("two", demo.pashaId, "Вторая", editors = setOf(demo.anya.account.personId)))
+        assertEquals(2, owner.listCars().size)
+        assertTrue(other.listCars().isEmpty())
+        assertEquals(shared, editor.listCars().single())
+        val check = ServiceEntry("check", "Диагностика", "2026-03-01", ServiceKind.CHECK)
+        val tasks = listOf("Масло", "Фильтр").mapIndexed { i, title -> GarageTask("t$i", title, source = check.id) }
+        val planned = editor.write(shared.record(check).copy(tasks = tasks))
+        val done = owner.write(planned.record(ServiceEntry("oil", "Масло", "2026-03-05", km = 1000,
+            cost = 20000, source = check.id), "t0"))
+        assertEquals(20000L, editor.listCars().single().spent())
+        assertEquals("Фильтр", done.tasks.single().title)
+        assertTrue(editor.garagePdf("two", false, false) is Outcome.Ok)
+        owner.write(done.copy(editors = emptySet()))
+        assertTrue(editor.listCars().isEmpty())
+        assertTrue(editor.garagePdf("two", true, true) is Outcome.Failed)
+    }
+
     private class Kit(app: ApplicationTestBuilder, val database: Database, val services: Services) {
         /** Запросы самого теста (семья, роли) — с JSON. */
         val http: HttpClient = app.createClient { install(ContentNegotiation) { json(WireJson) } }

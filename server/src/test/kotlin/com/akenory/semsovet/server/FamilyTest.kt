@@ -138,6 +138,18 @@ class FamilyTest {
 
     private class Demo(val pasha: LoginResponse, val anya: LoginResponse, val nina: LoginResponse, val familyId: String)
     @Test
+    fun garageOwnerLeaves() = family {
+        val demo = ivanovy()
+        val car = Car("b", demo.anya.account.personId, "Вторая", everyone = true, editors = setOf(demo.pasha.account.personId))
+        val created = post("/garage", demo.anya.token, GarageWrite(car)).ok<Car>()
+        assertEquals(created, get("/garage", demo.pasha.token).ok<Garage>().cars.single())
+        post("/family/leave", demo.anya.token, LeaveRequest()).ok<FamilyState>()
+        assertTrue(get("/garage", demo.pasha.token).ok<Garage>().cars.isEmpty())
+        assertEquals(403, get("/garage/b/pdf", demo.pasha.token).status.value)
+        assertEquals(403, post("/garage", demo.pasha.token, GarageWrite(created)).status.value)
+    }
+
+    @Test
     fun garagePermissions() = family {
         val (owner, editor, viewer) = ivanovy().let { Triple(it.pasha, it.anya, it.nina) }
         val outsider = signIn("garage@example.com")
@@ -154,7 +166,11 @@ class FamilyTest {
         assertEquals(403, save(viewer, shared).status.value)
         assertEquals(403, save(editor, shared.copy(everyone = false)).status.value)
         val entry = ServiceEntry("photo", "Осмотр", "2026-03-15", photo = true)
-        val changed = post("/garage", editor.token, GarageWrite(shared.record(entry), "/9j/2Q==")).ok<Car>()
+        assertEquals(400, post("/garage", editor.token, GarageWrite(shared.record(entry), "/9j/2Q==")).status.value)
+        val jpeg = java.io.ByteArrayOutputStream().also {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(2, 2, 1), "jpeg", it)
+        }.toByteArray()
+        val changed = post("/garage", editor.token, GarageWrite(shared.record(entry), java.util.Base64.getEncoder().encodeToString(jpeg))).ok<Car>()
         assertEquals(editor.account.personId, changed.entries.single().author)
         assertEquals(409, save(owner, shared).status.value)
         val path = "/garage/a/photo/photo"

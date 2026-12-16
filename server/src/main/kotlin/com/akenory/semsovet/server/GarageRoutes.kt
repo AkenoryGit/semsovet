@@ -17,6 +17,15 @@ private fun Connection.car(family: String, id: String): Car? =
         WireJson.decodeFromString(Car.serializer(), it.getString(1))
     }
 
+private fun Connection.activePeople(family: String): Set<String> =
+    query("SELECT id FROM person WHERE family_id=? AND left_at IS NULL", family) { it.getString(1) }.toSet()
+
+// Машину ушедшего владельца никому не передаём автоматически.
+private fun Connection.visibleCar(me: String, id: String): Car {
+    val family = activeFamily(me)
+    return car(family, id)?.takeIf { it.sees(me) && it.owner in activePeople(family) } ?: denied()
+}
+
 private fun denied(): Nothing = throw Errors.forbidden("Нет доступа к автомобилю")
 
 fun Route.garage(s: Services) {
@@ -24,7 +33,7 @@ fun Route.garage(s: Services) {
         val me = call.device(s).personId
         val id = call.parameters["id"]!!
         val car = s.database.tx { c ->
-            c.car(c.activeFamily(me), id)?.takeIf { it.sees(me) } ?: denied()
+            c.visibleCar(me, id)
         }
         val query = call.request.queryParameters
         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -37,9 +46,10 @@ fun Route.garage(s: Services) {
         val me = call.device(s).personId
         call.respond(s.database.tx { c ->
             val family = c.activeFamily(me)
+            val active = c.activePeople(family)
             Garage(c.query("SELECT payload FROM garage_car WHERE family_id=? ORDER BY id", family) {
                 WireJson.decodeFromString(Car.serializer(), it.getString(1))
-            }.filter { it.sees(me) })
+            }.filter { it.owner in active && it.sees(me) })
         })
     }
 
@@ -55,7 +65,7 @@ fun Route.garage(s: Services) {
         val entry = call.parameters["entry"]!!
         call.respond(s.database.tx { c ->
             val family = c.activeFamily(me)
-            if (c.car(family, id)?.sees(me) != true) denied()
+            c.visibleCar(me, id)
             c.queryOne("SELECT jpeg FROM garage_photo WHERE family_id=? AND car_id=? AND entry_id=?", family, id, entry) {
                 GarageFile(Base64.getEncoder().encodeToString(it.getBytes(1)))
             } ?: throw Errors.fileNotFound()
@@ -77,8 +87,11 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
         if (!old.edits(me) || old.owner != next.owner || (old.owner != me && !old.sameAccess(next))) denied()
     }
     if ((old?.version ?: 0L) != next.version) throw Errors.limit("Данные изменились. Обновите гараж")
-    val people = query("SELECT id FROM person WHERE family_id=? AND left_at IS NULL", family) { it.getString(1) }.toSet()
-    if (!(next.editors + next.readers + next.tasks.mapNotNull { it.assigned }).all { it in people }) denied()
+    val people = activePeople(family)
+    if (next.owner !in people) denied()
+    if (!((next.editors + next.readers) - (old?.editors.orEmpty() + old?.readers.orEmpty())).all { it in people }) denied()
+    val prior = old?.tasks.orEmpty().associateBy { it.id }
+    if (next.tasks.any { it.assigned != null && it.assigned !in people && it.assigned != prior[it.id]?.assigned }) denied()
     if (!next.valid()) throw Errors.badRequest("Проверьте даты, пробег, суммы и исполнителя")
     val history = old?.entries.orEmpty()
     if (next.entries.take(history.size) != history || next.entries.size > history.size + 1)
@@ -86,6 +99,9 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
     val entry = next.entries.getOrNull(history.size)
     if ((entry?.photo == true) != (write.jpeg != null)) throw Errors.badRequest("Проверьте фотографию")
     val saved = next.copy(version = next.version + 1,
+        readers = next.readers.intersect(people),
+        editors = next.editors.intersect(people),
+        tasks = next.tasks.map { task -> task.copy(assigned = task.assigned?.takeIf { it in people }) },
         entries = if (entry == null) history else history + entry.copy(author = me))
     val json = WireJson.encodeToString(Car.serializer(), saved)
     if (json.toByteArray().size > 512 * 1024) throw Errors.limit("Книга обслуживания заполнена")
@@ -93,7 +109,7 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
         ON CONFLICT(family_id,id) DO UPDATE SET payload=EXCLUDED.payload""", family, next.id, json)
     if (write.jpeg != null) {
         val bytes = runCatching { Base64.getDecoder().decode(write.jpeg) }.getOrNull()
-        if (bytes == null || bytes.size !in 4..4_194_304 || bytes[0] != (-1).toByte() || bytes[1] != (-40).toByte())
+        if (bytes == null || bytes.size !in 4..4_194_304 || !validJpeg(bytes))
             throw Errors.badRequest("Нужен снимок JPEG до 4 МБ")
         val used = queryOne("SELECT coalesce(sum(octet_length(jpeg)),0) FROM garage_photo WHERE family_id=?", family) { it.getLong(1) }!!
         if (used + bytes.size > 256L * 1024 * 1024) throw Errors.limit("В гараже уже 256 МБ фотографий")
@@ -101,3 +117,16 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
     }
     return saved
 }
+
+// Проверяем размер до декодирования на телефоне. Клиент сжимает снимки до 1600 px.
+private fun validJpeg(bytes: ByteArray): Boolean = runCatching {
+    javax.imageio.stream.MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
+        val reader = javax.imageio.ImageIO.getImageReadersByFormatName("JPEG").next()
+        try {
+            reader.input = input
+            reader.getWidth(0) in 1..1600 && reader.getHeight(0) in 1..1600
+        } finally {
+            reader.dispose()
+        }
+    }
+}.getOrDefault(false)
