@@ -216,17 +216,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                 edit = { task = it; source = it?.source; page = Page.TASK },
                                 finish = { task = it; page = Page.ENTRY },
                                 save = { save(it, null) })
-                            Page.MONEY -> {
-                                Text("Потрачено за всё время — " + rubles(car.spent()))
-                                Text("В этом году — " + rubles(car.spent(today.take(4))))
-                                Text("Запланировано — " + rubles(car.planned()))
-                                car.entries.filter { it.cost != null }.groupBy { it.kind }.forEach { (kind, list) ->
-                                    Text(kind.label + " · " + rubles(list.sumOf { it.cost ?: 0L }))
-                                }
-                                car.entries.map { it.date.take(7) }.distinct().sortedDescending().forEach {
-                                    Text(it + " · " + rubles(car.spent(it)))
-                                }
-                            }
+                            Page.MONEY -> Expenses(car, today)
                             Page.PDF -> {
                                 var costs by remember { mutableStateOf(false) }
                                 var notes by remember { mutableStateOf(false) }
