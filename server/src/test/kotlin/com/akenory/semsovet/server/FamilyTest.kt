@@ -1,5 +1,6 @@
 package com.akenory.semsovet.server
 
+import com.akenory.semsovet.core.wire.*
 import com.akenory.semsovet.core.family.FamilyLink
 import com.akenory.semsovet.core.family.FamilyRules
 import com.akenory.semsovet.core.family.Links
@@ -136,6 +137,35 @@ class FamilyTest {
     }
 
     private class Demo(val pasha: LoginResponse, val anya: LoginResponse, val nina: LoginResponse, val familyId: String)
+    @Test
+    fun garagePermissions() = family {
+        val (owner, editor, viewer) = ivanovy().let { Triple(it.pasha, it.anya, it.nina) }
+        val outsider = signIn("garage@example.com")
+        create(outsider.token, "Иван")
+        suspend fun list(user: LoginResponse) = get("/garage", user.token).ok<Garage>().cars
+        suspend fun save(user: LoginResponse, car: Car) = post("/garage", user.token, GarageWrite(car))
+        val privateCar = Car("a", owner.account.personId, "Авто")
+        val first = save(owner, privateCar).ok<Car>()
+        assertTrue(list(editor).isEmpty())
+        assertEquals(403, save(editor, first).status.value)
+        val shared = save(owner, first.copy(everyone = true, editors = setOf(editor.account.personId))).ok<Car>()
+        assertEquals(listOf(shared), list(viewer))
+        assertTrue(list(outsider).isEmpty())
+        assertEquals(403, save(viewer, shared).status.value)
+        assertEquals(403, save(editor, shared.copy(everyone = false)).status.value)
+        val entry = ServiceEntry("photo", "Осмотр", "2026-03-15", photo = true)
+        val changed = post("/garage", editor.token, GarageWrite(shared.record(entry), "/9j/2Q==")).ok<Car>()
+        assertEquals(editor.account.personId, changed.entries.single().author)
+        assertEquals(409, save(owner, shared).status.value)
+        val path = "/garage/a/photo/photo"
+        assertEquals(200, get(path, viewer.token).status.value)
+        assertEquals(403, get(path, outsider.token).status.value)
+        save(owner, changed.copy(everyone = false, editors = emptySet())).ok<Car>()
+        assertTrue(list(editor).isEmpty())
+        assertEquals(403, get(path, editor.token).status.value)
+        assertEquals(403, save(editor, changed).status.value)
+    }
+
 
     private fun family(test: suspend Kit.() -> Unit) = testApplication {
         val database = Database.connect(TestDb.fresh())

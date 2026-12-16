@@ -71,6 +71,7 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
         bodyLimit {
             when (it.request.path()) {
                 SyncPaths.PUSH_PATH -> SYNC_BODY_BYTES
+                "/garage" -> 6L * 1024 * 1024
                 // Файлы (шаг 2.2): общий предел — как у файла сейфа, точный для области проверяет FilesService.
                 FilePaths.FILES_PATH -> FileRules.VAULT_MAX
                 else -> MAX_BODY_BYTES
@@ -89,6 +90,7 @@ fun Application.semsovet(services: Services, version: String = serverVersion) {
         health(version, services.database)
         auth(services)
         family(services)
+        garage(services)
         sync(services)
         files(services)
         linkPreview(services)
