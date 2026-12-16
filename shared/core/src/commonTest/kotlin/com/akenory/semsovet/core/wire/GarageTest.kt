@@ -1,0 +1,35 @@
+package com.akenory.semsovet.core.wire
+
+import kotlin.test.*
+
+class GarageTest {
+    private val car = Car("a", "me", "Авто", 500, tasks = listOf(
+        GarageTask("1", "Масло", estimate = 1234, due = "2026-03-01", atKm = 600),
+        GarageTask("2", "Осмотр", Urgency.NOW),
+    ))
+
+    @Test fun thresholdsAndOrder() {
+        assertEquals("2", car.ordered().first().id)
+        assertEquals(1, car.alerts("2026-02-28").size)
+        assertEquals(2, car.alerts("2026-03-01").size)
+        assertEquals(2, car.copy(km = 600).alerts("2026-02-28").size)
+    }
+
+    @Test fun completion() {
+        val record = ServiceEntry("3", "Масло", "2026-02-28", km = 400, cost = parseKopecks("12,5"))
+        val next = car.record(record, "1")
+        assertTrue(next.valid())
+        assertEquals(500, next.km)
+        assertEquals(1250L, next.spent("2026"))
+        assertEquals(0L, next.planned())
+        assertFailsWith<IllegalArgumentException> { next.record(record.copy(id = "4"), "1") }
+        assertFalse(car.record(record.copy(date = "2026-02-29")).valid())
+        assertNull(parseKopecks("-1"))
+    }
+
+    @Test fun privateByDefault() {
+        assertFalse(car.sees("other"))
+        assertFalse(car.copy(everyone = true).edits("other"))
+        assertTrue(car.copy(editors = setOf("other")).sees("other"))
+    }
+}

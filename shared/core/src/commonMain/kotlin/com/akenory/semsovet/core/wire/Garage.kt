@@ -1,0 +1,106 @@
+package com.akenory.semsovet.core.wire
+
+import kotlinx.datetime.LocalDate
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class Urgency(val label: String) {
+    NOW("Срочно"), SOON("В ближайшее время"), PLAN("Планово"), LATER("Может подождать"), WATCH("Наблюдать")
+}
+
+@Serializable
+enum class ServiceKind(val label: String) {
+    NOTE("Заметка"), SERVICE("ТО"), REPAIR("Ремонт"), CHECK("Осмотр"), ISSUE("Проблема"),
+    TIRES("Шиномонтаж"), PARTS("Запчасти"), DOCUMENT("Документ")
+}
+
+@Serializable
+data class ServiceEntry(
+    val id: String,
+    val title: String,
+    val date: String,
+    val kind: ServiceKind = ServiceKind.NOTE,
+    val details: String = "",
+    val km: Int? = null,
+    val cost: Long? = null, // копейки
+    val source: String? = null,
+    val photo: Boolean = false,
+    val author: String = "",
+)
+
+@Serializable
+data class GarageTask(
+    val id: String,
+    val title: String,
+    val priority: Urgency = Urgency.PLAN,
+    val estimate: Long? = null,
+    val due: String? = null,
+    val atKm: Int? = null,
+    val assigned: String? = null,
+    val source: String? = null,
+) {
+    fun reached(today: String, km: Int) = (due != null && today >= due) || (atKm != null && km >= atKm)
+}
+
+@Serializable
+data class Car(
+    val id: String,
+    val owner: String,
+    val name: String,
+    val km: Int = 0,
+    val info: String = "",
+    val everyone: Boolean = false,
+    val readers: Set<String> = emptySet(),
+    val editors: Set<String> = emptySet(),
+    val entries: List<ServiceEntry> = emptyList(),
+    val tasks: List<GarageTask> = emptyList(),
+    val version: Long = 0,
+) {
+    fun edits(person: String) = person == owner || person in editors
+    fun sees(person: String) = everyone || edits(person) || person in readers
+    fun sameAccess(other: Car) = owner == other.owner && everyone == other.everyone &&
+        readers == other.readers && editors == other.editors
+
+    fun record(entry: ServiceEntry, completed: String? = null): Car {
+        require(entries.none { it.id == entry.id })
+        require(completed == null || tasks.any { it.id == completed })
+        return copy(
+            km = maxOf(km, entry.km ?: 0),
+            entries = entries + entry,
+            tasks = tasks.filterNot { it.id == completed },
+        )
+    }
+
+    fun spent(period: String = "") = entries.filter { it.date.startsWith(period) }.sumOf { it.cost ?: 0L }
+    fun planned() = tasks.sumOf { it.estimate ?: 0L }
+    fun ordered() = tasks.sortedBy { it.priority }
+    fun alerts(today: String) = tasks.filter { it.priority == Urgency.NOW || it.reached(today, km) }
+
+    fun valid(): Boolean {
+        fun date(value: String) = value.length == 10 && runCatching { LocalDate.parse(value).toString() == value }.getOrDefault(false)
+        fun amount(value: Long?) = value == null || value in 0..999999999999L
+        fun title(value: String) = value.isNotBlank() && value.length <= 120
+        val ids = entries.map { it.id }.toSet()
+        val all = entries.map { it.id } + tasks.map { it.id }
+        return title(name) && info.length <= 3000 && km in 0..99999999 &&
+            entries.size <= 2000 && tasks.size <= 500 && all.distinct().size == all.size &&
+            (all + id).all { it.matches(Regex("[a-zA-Z0-9-]{1,64}")) } &&
+            entries.all { title(it.title) && date(it.date) && amount(it.cost) && it.details.length <= 3000 &&
+                (it.km == null || it.km in 0..km) && (it.source == null || it.source in ids) } &&
+            tasks.all { title(it.title) && amount(it.estimate) && (it.due == null || date(it.due)) &&
+                (it.atKm == null || it.atKm in 0..99999999) && (it.source == null || it.source in ids) &&
+                (it.assigned == null || sees(it.assigned)) }
+    }
+}
+
+@Serializable data class Garage(val cars: List<Car>)
+@Serializable data class GarageWrite(val car: Car, val jpeg: String? = null)
+@Serializable data class GarageFile(val data: String)
+
+fun rubles(value: Long) = "${value / 100},${(value % 100).toString().padStart(2, '0')} ₽"
+
+fun parseKopecks(text: String): Long? {
+    val clean = text.trim().replace(',', '.')
+    if (!Regex("[0-9]{1,10}(\\.[0-9]{1,2})?").matches(clean)) return null
+    return clean.substringBefore('.').toLong() * 100 + clean.substringAfter('.', "").padEnd(2, '0').toLong()
+}
