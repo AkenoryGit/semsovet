@@ -1,6 +1,8 @@
 package com.akenory.semsovet.core.wire
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -37,6 +39,8 @@ data class GarageTask(
     val due: String? = null,
     val atKm: Int? = null,
     val assigned: String? = null,
+    val everyKm: Int? = null,
+    val everyMonths: Int? = null,
     val source: String? = null,
 ) {
     fun reached(today: String, km: Int) = (due != null && today >= due) || (atKm != null && km >= atKm)
@@ -64,10 +68,17 @@ data class Car(
     fun record(entry: ServiceEntry, completed: String? = null): Car {
         require(entries.none { it.id == entry.id })
         require(completed == null || tasks.any { it.id == completed })
+        val recurring = tasks.find { it.id == completed && (it.everyKm != null || it.everyMonths != null) }
+        val followUp = recurring?.copy(
+            id = com.akenory.semsovet.core.sync.Ids.newId(),
+            source = entry.id,
+            atKm = recurring.everyKm?.let { (entry.km ?: km) + it },
+            due = recurring.everyMonths?.let { LocalDate.parse(entry.date).plus(it, DateTimeUnit.MONTH).toString() },
+        )
         return copy(
             km = maxOf(km, entry.km ?: 0),
             entries = entries + entry,
-            tasks = tasks.filterNot { it.id == completed },
+            tasks = tasks.filterNot { it.id == completed } + listOfNotNull(followUp),
         )
     }
 
@@ -88,6 +99,8 @@ data class Car(
             entries.all { title(it.title) && date(it.date) && amount(it.cost) && it.details.length <= 3000 &&
                 (it.km == null || it.km in 0..km) && (it.source == null || it.source in ids) } &&
             tasks.all { title(it.title) && amount(it.estimate) && (it.due == null || date(it.due)) &&
+                (it.everyKm == null || it.everyKm in 1..999999) &&
+                (it.everyMonths == null || it.everyMonths in 1..120) &&
                 (it.atKm == null || it.atKm in 0..99999999) && (it.source == null || it.source in ids) &&
                 (it.assigned == null || sees(it.assigned)) }
     }

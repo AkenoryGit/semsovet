@@ -104,7 +104,8 @@ internal fun EntryForm(car: Car, task: GarageTask?, today: String, busy: Boolean
             error = "Проверьте сумму и пробег"
         } else {
             val entry = ServiceEntry(Ids.newId(), title.trim(), date, kind, details, km.toIntOrNull(), cost, task?.source, photo != null)
-            save(car.record(entry, task?.id), photo)
+            val next = runCatching { car.record(entry, task?.id) }.getOrNull()
+            if (next == null) error = "Проверьте дату" else save(next, photo)
         }
     }) { Text(if (task == null) "Сохранить запись" else "Выполнено · Записать в историю") }
 }
@@ -121,6 +122,13 @@ internal fun TaskForm(car: Car, members: List<MemberInfo>, task: GarageTask?, so
     Text("Напомнить в «Сегодня» при первом из двух условий")
     Field("Дата ГГГГ-ММ-ДД", draft.due.orEmpty(), 10) { draft = draft.copy(due = it.ifBlank { null }) }
     Field("При пробеге, км", km, 8) { km = it }
+    Text("Повторять после выполнения (необязательно)")
+    Field("Через сколько км", draft.everyKm?.toString().orEmpty(), 6) {
+        if (it.isEmpty() || it.toIntOrNull() != null) draft = draft.copy(everyKm = it.toIntOrNull())
+    }
+    Field("Через сколько месяцев (1–120)", draft.everyMonths?.toString().orEmpty(), 3) {
+        if (it.isEmpty() || it.toIntOrNull() != null) draft = draft.copy(everyMonths = it.toIntOrNull())
+    }
     Text("Кто займётся")
     Choices(listOf<String?>(null) + members.map { it.id }.filter { car.sees(it) }, draft.assigned,
         { id -> members.find { it.id == id }?.name ?: "Не назначено" }) { draft = draft.copy(assigned = it) }
@@ -150,6 +158,8 @@ internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllow
                 task.estimate?.let { Text("Оценка — " + rubles(it)) }
                 task.due?.let { Text("К $it") }
                 task.atKm?.let { Text("При $it км") }
+                task.everyKm?.let { Text("Повтор через $it км") }
+                task.everyMonths?.let { Text("Повтор через $it мес.") }
                 if (task.reached(today, car.km)) Text("Пора выполнить", color = MaterialTheme.colorScheme.error)
                 members.find { it.id == task.assigned }?.let { Text(it.name) }
                 car.entries.find { it.id == task.source }?.let { Text("По записи «${it.title}»") }

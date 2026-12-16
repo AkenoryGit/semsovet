@@ -13,7 +13,7 @@ class GarageUiTest {
         waitForText("Гараж")
         onNodeWithTag("garage").performClick()
         waitForText("Добавить автомобиль")
-        waitUntil(5000) { onAllNodes(hasText("Добавить автомобиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5000) { onAllNodes(hasText("Добавить автомобиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Добавить автомобиль").performClick()
         onNodeWithText("Марка, модель и год").performTextInput("Семейный автомобиль")
         onNodeWithText("Только я").assertExists()
@@ -23,8 +23,9 @@ class GarageUiTest {
         assertFalse(saved.everyone)
         assertEquals("Семейный автомобиль", saved.name)
         onNodeWithText("Обновить список").performClick()
-        waitForText(saved.name)
-        onNodeWithText(saved.name).performClick()
+        val vehicle = hasText(saved.name) and hasText("0 км", substring = true)
+        waitUntil(timeoutMillis = 5000) { onAllNodes(vehicle and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        onNode(vehicle).performClick()
         onNodeWithText("Нужно сделать", substring = true).performClick()
         onNodeWithText("Добавить дело").performClick()
         onNodeWithText("Что сделать").performTextInput("Масло")

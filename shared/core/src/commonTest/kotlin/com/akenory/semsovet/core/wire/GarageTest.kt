@@ -27,6 +27,16 @@ class GarageTest {
         assertNull(parseKopecks("-1"))
     }
 
+    @Test fun recurringMaintenance() {
+        val task = car.tasks.first().copy(everyKm = 8000, everyMonths = 1)
+        val next = car.copy(tasks = listOf(task)).record(ServiceEntry("done", "ТО", "2028-01-31", km = 600), task.id)
+        assertTrue(next.valid())
+        assertEquals(8600, next.tasks.single().atKm)
+        assertEquals("2028-02-29", next.tasks.single().due)
+        assertEquals("done", next.tasks.single().source)
+        assertNotEquals(task.id, next.tasks.single().id)
+    }
+
     @Test fun privateByDefault() {
         assertFalse(car.sees("other"))
         assertFalse(car.copy(everyone = true).edits("other"))
