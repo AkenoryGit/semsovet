@@ -13,8 +13,9 @@ class GarageUiTest {
         val car = com.akenory.semsovet.core.wire.Car("golf", account.personId, "Volkswagen Golf V", version = 1)
         phone.server.garageCars[car.id] = car
         showApp(phone, dark = true)
+        onNodeWithTag("tab-MORE").performClick()
         waitForText("Гараж")
-        onNodeWithTag("garage").performClick()
+        onNodeWithTag("more-garage").performClick()
         waitForText("Нужно сделать", substring = true)
         onNodeWithText("Назад").performClick()
         waitForText("Добавить автомобиль")
@@ -23,8 +24,9 @@ class GarageUiTest {
     @Test fun createAndReopen() = runComposeUiTest {
         val phone = TestPhone()
         showApp(phone)
+        onNodeWithTag("tab-MORE").performClick()
         waitForText("Гараж")
-        onNodeWithTag("garage").performClick()
+        onNodeWithTag("more-garage").performClick()
         waitForText("Добавить автомобиль")
         waitUntil(timeoutMillis = 5000) { onAllNodes(hasText("Добавить автомобиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Добавить автомобиль").performClick()

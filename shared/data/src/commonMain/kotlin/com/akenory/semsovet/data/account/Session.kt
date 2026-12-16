@@ -68,6 +68,9 @@ class Session(
     /** Семья вошедшего (шаг 1.8а): состав, приглашения, выход и удаление. */
     val family: FamilyRepo = FamilyRepo(this, box)
 
+    fun readTabs(person: String) = box.read("tabs-$person")
+    fun writeTabs(person: String, value: String?) = box.write("tabs-$person", value)
+
     private val _reminders = MutableStateFlow(box.read(REMINDERS) != OFF)
 
     /** Напоминания о поводах на этом телефоне (шаг 2.9): включены, пока их не выключили в «Ещё». */

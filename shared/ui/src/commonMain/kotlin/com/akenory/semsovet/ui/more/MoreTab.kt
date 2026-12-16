@@ -101,6 +101,7 @@ fun MoreTab(
     account: Account,
     route: String,
     navigate: (Tab) -> Unit,
+    bar: List<Tab>, change: (String?) -> Unit,
     onRoute: (String) -> Unit,
     clock: () -> Long,
     zone: TimeZone,
@@ -160,7 +161,7 @@ fun MoreTab(
                     scroll = familyScroll,
                     zone = zone,
                 )
-                else -> MoreMenu(session, account, navigate = navigate, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
+                else -> MoreMenu(session, account, navigate = navigate, bar = bar, change = change, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
             }
         },
         detail = {
@@ -184,7 +185,7 @@ fun MoreTab(
 
 /** Список «Ещё»: кто вошёл, «Семья», «Удалить аккаунт». Документы, даты и настройки придут со своими шагами. */
 @Composable
-private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit, onFamily: () -> Unit, zone: TimeZone) {
+private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit, bar: List<Tab>, change: (String?) -> Unit, onFamily: () -> Unit, zone: TimeZone) {
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
     val calls = remember { FamilyCalls(scope) }
@@ -227,6 +228,7 @@ private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit
                 }
             }
             Text("Настройки", style = SemsovetTheme.type.titleMedium)
+            PersonalTabs(bar, permitted, change)
             Group {
                 ListRow(title, subtitle, leading = { RowIcon(Icons.User) })
                 // Напоминания о поводах (шаг 2.9) — на этом телефоне.
