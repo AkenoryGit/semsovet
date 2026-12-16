@@ -117,7 +117,8 @@ data class Car(
 
 @Serializable data class Garage(val cars: List<Car>)
 @Serializable data class GarageWrite(val car: Car, val jpeg: String? = null,
-    val extras: List<String> = emptyList(), val coverJpeg: String? = null, val removeCover: Boolean = false)
+    val extras: List<String> = emptyList(), val coverJpeg: String? = null, val removeCover: Boolean = false,
+    val extended: Boolean = false)
 @Serializable data class GarageFile(val data: String)
 
 fun rubles(value: Long) = "${value / 100},${(value % 100).toString().padStart(2, '0')} ₽"

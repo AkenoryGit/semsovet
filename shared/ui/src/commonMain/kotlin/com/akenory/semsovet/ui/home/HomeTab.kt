@@ -128,7 +128,7 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
     val scope = rememberCoroutineScope()
     val meta = metas[ShopLists.PRODUCTS] ?: ShopListRecords.parse(ShopLists.PRODUCTS, null)
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().testTag("preview-home")) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,

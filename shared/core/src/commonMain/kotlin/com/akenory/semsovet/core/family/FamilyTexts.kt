@@ -15,7 +15,7 @@ import kotlinx.datetime.TimeZone
 object FamilyTexts {
     /**
      * Подпись человека в «Семье»: «Вы · взрослый, владелец», «Взрослый», «Ребёнок · без своего телефона»,
-     * «Родственник · только подарки», «Взрослый · удалится 14.12», «Вышел из семьи».
+     * «Родственник · подарки и доступные машины», «Взрослый · удалится 14.12», «Вышел из семьи».
      */
     fun memberSubtitle(member: MemberInfo, meId: String, ownerId: String, zone: TimeZone): String {
         if (member.left) return "Вышел из семьи"
@@ -23,7 +23,7 @@ object FamilyTexts {
         val parts = mutableListOf(if (member.id == ownerId) "$role, владелец" else role)
         when {
             !member.hasApp -> parts += "без своего телефона"
-            member.role == Role.RELATIVE -> parts += "только подарки"
+            member.role == Role.RELATIVE -> parts += "подарки и доступные машины"
         }
         member.deleteAt?.let { parts += "удалится ${dayMonth(it, zone)}" }
         return parts.joinToString(" · ")
@@ -62,7 +62,7 @@ object FamilyTexts {
     fun roleHint(role: Role): String = when (role) {
         Role.ADULT -> "Всё: подарки, покупки, меню. Документы — по доступу к папке. Может приглашать."
         Role.CHILD -> "Подарки, покупки и меню. Войти можно по QR-коду, без почты."
-        Role.RELATIVE -> "Только подарки: свой список и списки семьи."
+        Role.RELATIVE -> "Подарки и гараж. Видны свои машины и те, к которым дали доступ."
     }
 
     /**

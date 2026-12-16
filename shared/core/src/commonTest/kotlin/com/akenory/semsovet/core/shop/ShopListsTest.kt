@@ -35,7 +35,7 @@ class ShopListsTest {
         assertNull(ShopLists.changeMembers(pasha, people, mine, setOf("pasha", "anya")))
         assertNull(ShopLists.changeMembers(pasha, people, mine, null))
         assertEquals("Этот список вам не виден", ShopLists.changeMembers(anya, people, mine, setOf("anya")))
-        assertEquals("Родственникам видны только подарки", ShopLists.changeMembers(pasha, people, mine, setOf("pasha", "nina")))
+        assertEquals("Родственникам недоступны покупки", ShopLists.changeMembers(pasha, people, mine, setOf("pasha", "nina")))
         assertEquals("Этого человека нет в семье", ShopLists.changeMembers(pasha, people, mine, setOf("pasha", "gone")))
         assertEquals("Себя из списка не убрать — иначе он у вас пропадёт", ShopLists.changeMembers(pasha, people, mine, setOf("anya")))
     }

@@ -176,7 +176,22 @@ class FamilyTest {
         val path = "/garage/a/photo/photo"
         assertEquals(200, get(path, viewer.token).status.value)
         assertEquals(403, get(path, outsider.token).status.value)
-        save(owner, changed.copy(everyone = false, editors = emptySet())).ok<Car>()
+        val encoded = java.util.Base64.getEncoder().encodeToString(jpeg)
+        val second = entry.copy(id = "new", extraPhotos = 1)
+        val updated = post("/garage", owner.token, GarageWrite(changed.record(second), encoded,
+            extras = listOf(encoded), coverJpeg = encoded)).ok<Car>()
+        assertTrue(updated.cover)
+        assertEquals(2, updated.entries.size)
+        assertEquals(updated, list(viewer).single())
+        for (image in listOf("_cover", "new", "new_0")) {
+            assertEquals(200, get("/garage/a/photo/$image", viewer.token).status.value)
+            assertEquals(403, get("/garage/a/photo/$image", outsider.token).status.value)
+        }
+        val privateAgain = save(owner, updated.copy(everyone = false, editors = emptySet())).ok<Car>()
+        assertEquals(403, get("/garage/a/photo/_cover", viewer.token).status.value)
+        assertEquals(403, get("/garage/a/photo/new_0", editor.token).status.value)
+        assertFalse(post("/garage", owner.token, GarageWrite(privateAgain, removeCover = true)).ok<Car>().cover)
+        assertEquals(404, get("/garage/a/photo/_cover", owner.token).status.value)
         assertTrue(list(editor).isEmpty())
         assertEquals(403, get(path, editor.token).status.value)
         assertEquals(403, get("/garage/a/pdf", editor.token).status.value)
@@ -670,7 +685,7 @@ class FamilyTest {
 
         // Чужой список не поменять, родственника не добавить, себя не убрать.
         assertEquals(HttpStatusCode.Forbidden, patch("/family/shop-lists/garage", demo.anya.token, ShopListMembers(listOf(anya))).status)
-        assertEquals("Родственникам видны только подарки", patch("/family/shop-lists/garage", demo.pasha.token, ShopListMembers(listOf(pasha, nina))).error().message)
+        assertEquals("Родственникам недоступны покупки", patch("/family/shop-lists/garage", demo.pasha.token, ShopListMembers(listOf(pasha, nina))).error().message)
         assertEquals(HttpStatusCode.Forbidden, patch("/family/shop-lists/products", demo.pasha.token, ShopListMembers(listOf(anya))).status)
         assertEquals(HttpStatusCode.Forbidden, post("/family/shop-lists", demo.nina.token, CreateShopListRequest("nina")).status)
         assertEquals(HttpStatusCode.BadRequest, post("/family/shop-lists", demo.pasha.token, CreateShopListRequest("не id")).status)

@@ -43,7 +43,7 @@ object ShopLists {
         actor.role == Role.RELATIVE || actor.id !in current -> NOT_YOURS
         chosen == null -> null
         chosen.any { id -> people.none { it.id == id && !it.left } } -> "Этого человека нет в семье"
-        chosen.any { id -> people.first { it.id == id }.role == Role.RELATIVE } -> "Родственникам видны только подарки"
+        chosen.any { id -> people.first { it.id == id }.role == Role.RELATIVE } -> "Родственникам недоступны покупки"
         actor.id !in chosen -> "Себя из списка не убрать — иначе он у вас пропадёт"
         else -> null
     }
@@ -58,6 +58,6 @@ object ShopLists {
     /** Идентификатор нового списка придумывает телефон: так он сразу пишет название в область списка. */
     fun isValidId(id: String): Boolean = Scope.isValidId(id)
 
-    private const val NOT_FOR_RELATIVES = "Родственникам видны только подарки"
+    private const val NOT_FOR_RELATIVES = "Родственникам недоступны покупки"
     private const val NOT_YOURS = "Этот список вам не виден"
 }

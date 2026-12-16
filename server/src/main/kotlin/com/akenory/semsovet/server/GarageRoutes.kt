@@ -87,6 +87,13 @@ private fun Connection.saveCar(me: String, write: GarageWrite): Car {
         if (!old.edits(me) || old.owner != next.owner || (old.owner != me && !old.sameAccess(next))) denied()
     }
     if ((old?.version ?: 0L) != next.version) throw Errors.limit("Данные изменились. Обновите гараж")
+    // Старое приложение не возвращает новые поля и данные о дополнительных снимках.
+    if (!write.extended && old != null && (old.make.isNotEmpty() || old.model.isNotEmpty() ||
+            old.year != null || old.vin.isNotEmpty() || old.plate.isNotEmpty() || old.engine.isNotEmpty() ||
+            old.body.isNotEmpty() || old.paint != null) &&
+        next.copy(make = old.make, model = old.model, year = old.year, vin = old.vin, plate = old.plate,
+            engine = old.engine, body = old.body, paint = old.paint) != next)
+        throw Errors.limit("Обновите приложение для изменения карточки")
     val people = activePeople(family)
     if (next.owner !in people) denied()
     if (!((next.editors + next.readers) - (old?.editors.orEmpty() + old?.readers.orEmpty())).all { it in people }) denied()

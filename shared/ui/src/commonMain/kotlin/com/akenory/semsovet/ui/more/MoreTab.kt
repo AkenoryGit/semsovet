@@ -161,7 +161,7 @@ fun MoreTab(
                     scroll = familyScroll,
                     zone = zone,
                 )
-                else -> MoreMenu(session, account, navigate = navigate, bar = bar, change = change, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
+                else -> MoreMenu(session, account, navigate = navigate, bar = bar, change = change, onDates = { onRoute("${MoreRoutes.FAMILY}/$DATES") }, onFamily = { onRoute(MoreRoutes.FAMILY) }, zone = zone)
             }
         },
         detail = {
@@ -185,12 +185,12 @@ fun MoreTab(
 
 /** Список «Ещё»: кто вошёл, «Семья», «Удалить аккаунт». Документы, даты и настройки придут со своими шагами. */
 @Composable
-private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit, bar: List<Tab>, change: (String?) -> Unit, onFamily: () -> Unit, zone: TimeZone) {
+private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit, bar: List<Tab>, change: (String?) -> Unit, onDates: () -> Unit, onFamily: () -> Unit, zone: TimeZone) {
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
     val calls = remember { FamilyCalls(scope) }
     val state by session.family.state.collectAsState()
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().testTag("preview-more")) {
         TopBar("Ещё")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.screen, vertical = Spacing.s),
@@ -207,6 +207,7 @@ private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit
             val sections = listOfNotNull(
                 Triple("Семья", Art.FAMILY, null),
                 Triple("Гараж", Art.GARAGE, Tab.GARAGE),
+                Triple("Даты", Art.DATE, Tab.MORE),
                 Triple("Подарки", Art.GIFT, Tab.GIFTS),
                 Triple("Покупки", Art.SHOP, Tab.SHOP).takeIf { Tab.SHOP in permitted },
                 Triple("Меню", Art.MEAL, Tab.MENU).takeIf { Tab.MENU in permitted },
@@ -215,7 +216,7 @@ private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                     pair.forEach { (name, art, dest) ->
                         ElevatedCard(
-                            onClick = { if (dest == null) onFamily() else navigate(dest) },
+                            onClick = { when (dest) { null -> onFamily(); Tab.MORE -> onDates(); else -> navigate(dest) } },
                             modifier = Modifier.weight(1f).fillMaxHeight().testTag(
                                 if (dest == null) FAMILY_ROW_TAG else "more-" + dest.name.lowercase()),
                         ) {
@@ -227,8 +228,10 @@ private fun MoreMenu(session: Session, account: Account, navigate: (Tab) -> Unit
                     }
                 }
             }
-            Text("Настройки", style = SemsovetTheme.type.titleMedium)
-            PersonalTabs(bar, permitted, change)
+            Text("Настройки", color = SemsovetTheme.colors.ink, style = SemsovetTheme.type.titleMedium)
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides SemsovetTheme.colors.ink) {
+                PersonalTabs(bar, permitted, change)
+            }
             Group {
                 ListRow(title, subtitle, leading = { RowIcon(Icons.User) })
                 // Напоминания о поводах (шаг 2.9) — на этом телефоне.

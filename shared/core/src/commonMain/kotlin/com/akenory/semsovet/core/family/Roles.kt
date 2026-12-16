@@ -14,7 +14,7 @@ enum class Role(val wire: String, val title: String) {
     @SerialName("child")
     CHILD("child", "Ребёнок"),
 
-    /** Только подарки: свой список, чужие списки, голоса и бронь. */
+    /** Подарки и доступные автомобили. */
     @SerialName("relative")
     RELATIVE("relative", "Родственник"),
     ;

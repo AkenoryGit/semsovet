@@ -37,6 +37,23 @@ class GarageTest {
         assertNotEquals(task.id, next.tasks.single().id)
     }
 
+    @Test fun legacyAndAmounts() {
+        val old = WireJson.decodeFromString(Car.serializer(),
+            """{"id":"a","owner":"me","name":"Авто","entries":[{"id":"e","title":"ТО","date":"2025-12-31","photo":true,"cost":99}]}""")
+        assertTrue(old.valid())
+        assertTrue(old.entries.single().photo)
+        assertEquals(0, old.entries.single().extraPhotos)
+        val current = old.copy(make = "Volkswagen", model = "Golf V", year = 2006, paint = 0x173660)
+            .record(ServiceEntry("new", "Работа", "2026-01-01", cost = parseKopecks("10,01"), photo = true, extraPhotos = 3))
+        assertEquals(current, WireJson.decodeFromString(Car.serializer(), WireJson.encodeToString(Car.serializer(), current)))
+        assertEquals(0L, current.spent("2024"))
+        assertEquals(99L, current.spent("2025"))
+        assertEquals(1001L, current.spent("2026-01"))
+        assertEquals("11,00 ₽", rubles(current.spent()))
+        assertFalse(current.copy(paint = -1).valid())
+        assertFalse(current.copy(year = 22).valid())
+    }
+
     @Test fun privateByDefault() {
         assertFalse(car.sees("other"))
         assertFalse(car.copy(everyone = true).edits("other"))

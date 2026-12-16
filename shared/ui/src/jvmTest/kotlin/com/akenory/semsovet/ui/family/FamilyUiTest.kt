@@ -117,7 +117,7 @@ class FamilyUiTest {
         showApp(phone)
         openFamily()
 
-        onNodeWithText("Вы · родственник · только подарки").assertExists()
+        onNodeWithText("Вы · родственник · подарки и доступные машины").assertExists()
         onNodeWithText("Пригласить").assertDoesNotExist()
         onNodeWithText("Добавить без приложения").assertDoesNotExist()
         onNodeWithText("Мои телефоны").assertExists()

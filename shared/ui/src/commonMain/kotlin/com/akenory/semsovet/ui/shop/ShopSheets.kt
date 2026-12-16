@@ -237,7 +237,7 @@ internal fun ColumnScope.ListMembersSheet(session: Session, myId: String, member
     val eligible = shopPeople(members)
     var chosen by remember { mutableStateOf(if (info.everyone) eligible.map { it.id }.toSet() else info.members.toSet()) }
     var error by remember { mutableStateOf<String?>(null) }
-    SheetTitle("Кто видит список", "Остальные его не увидят. Родственникам видны только подарки")
+    SheetTitle("Кто видит список", "Остальные его не увидят. Родственникам недоступны покупки")
     MembersPicker(members, eligible, myId, chosen) { chosen = it; error = null }
     SheetError(error ?: call.error)
     MainButton("Сохранить", busy = call.busy, modifier = Modifier.fillMaxWidth(), onClick = {

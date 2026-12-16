@@ -27,8 +27,8 @@ class FamilyTextsTest {
         assertEquals("Взрослый", FamilyTexts.memberSubtitle(anya, "p1", "p1", zone))
         assertEquals("Взрослый, владелец", FamilyTexts.memberSubtitle(pasha, "p2", "p1", zone))
         assertEquals("Ребёнок · без своего телефона", FamilyTexts.memberSubtitle(tema, "p1", "p1", zone))
-        assertEquals("Родственник · только подарки", FamilyTexts.memberSubtitle(nina, "p1", "p1", zone))
-        assertEquals("Вы · родственник · только подарки", FamilyTexts.memberSubtitle(nina, "p4", "p1", zone))
+        assertEquals("Родственник · подарки и доступные машины", FamilyTexts.memberSubtitle(nina, "p1", "p1", zone))
+        assertEquals("Вы · родственник · подарки и доступные машины", FamilyTexts.memberSubtitle(nina, "p4", "p1", zone))
         assertEquals("Вышел из семьи", FamilyTexts.memberSubtitle(anya.copy(left = true), "p1", "p1", zone))
         assertEquals("Взрослый · удалится 29.12", FamilyTexts.memberSubtitle(anya.copy(deleteAt = now + 7 * day), "p1", "p1", zone))
     }
