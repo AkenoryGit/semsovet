@@ -59,6 +59,9 @@ data class Car(
     val entries: List<ServiceEntry> = emptyList(),
     val tasks: List<GarageTask> = emptyList(),
     val version: Long = 0,
+    val make: String = "", val model: String = "", val year: Int? = null,
+    val plate: String = "", val vin: String = "", val engine: String = "",
+    val body: String = "", val paint: Int? = null,
 ) {
     fun edits(person: String) = person == owner || person in editors
     fun sees(person: String) = everyone || edits(person) || person in readers
