@@ -1,5 +1,6 @@
 package com.akenory.semsovet.data.account
 
+import com.akenory.semsovet.core.wire.*
 import com.akenory.semsovet.core.account.Emails
 import com.akenory.semsovet.core.account.LoginCodes
 import com.akenory.semsovet.core.account.LoginTexts
@@ -231,6 +232,12 @@ class Session(
 
     /** «Мои телефоны»: этот — первым. */
     suspend fun devices(): Outcome<List<DeviceInfo>> = signedIn { token -> api.devices(token).devices }
+
+    suspend fun garage() = signedIn { api.garage(it) }
+    suspend fun saveCar(write: GarageWrite) = signedIn { api.saveCar(it, write) }
+    suspend fun garagePhoto(id: String, entry: String) = signedIn { api.garageFile(it, id, "photo/$entry") }
+    suspend fun garagePdf(id: String, costs: Boolean, notes: Boolean) =
+        signedIn { api.garageFile(it, id, "pdf?costs=$costs&notes=$notes") }
 
     /**
      * «Выйти на этом телефоне» в «Мои телефоны»: свой — обычный [logout], другой — сервер забывает его токен, и

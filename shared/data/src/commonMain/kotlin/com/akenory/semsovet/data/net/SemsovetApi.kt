@@ -1,5 +1,6 @@
 package com.akenory.semsovet.data.net
 
+import com.akenory.semsovet.core.wire.*
 import com.akenory.semsovet.core.account.LoginTexts
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.wire.Account
@@ -86,6 +87,14 @@ class SemsovetApi(
     private val baseUrl: String,
     private val client: ClientInfo,
 ) {
+    suspend fun garage(token: String) = send(HttpMethod.Get, "/garage", token, Garage.serializer())
+
+    suspend fun saveCar(token: String, write: GarageWrite) =
+        send(HttpMethod.Post, "/garage", token, Car.serializer(), body(GarageWrite.serializer(), write))
+
+    suspend fun garageFile(token: String, id: String, path: String) =
+        send(HttpMethod.Get, "/garage/$id/$path", token, GarageFile.serializer())
+
     /** `POST /auth/code`: письмо с кодом на [email]. */
     suspend fun requestCode(email: String): CodeSent =
         send(HttpMethod.Post, "/auth/code", null, CodeSent.serializer(), body(CodeRequest.serializer(), CodeRequest(email)))

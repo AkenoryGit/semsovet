@@ -1,5 +1,8 @@
 package com.akenory.semsovet.data.net
 
+import com.akenory.semsovet.core.wire.Car
+import com.akenory.semsovet.core.wire.Garage
+import com.akenory.semsovet.core.wire.GarageWrite
 import com.akenory.semsovet.core.account.Emails
 import com.akenory.semsovet.core.family.Role
 import com.akenory.semsovet.core.wire.Account
@@ -48,6 +51,7 @@ import java.io.IOException
  * Для тестов слоя данных и экранов (`shared/ui`).
  */
 class FakeServer {
+    val garageCars = mutableMapOf<String, Car>()
     /**
      * Человек — и аккаунт, и строка семьи, как `person` на сервере: [email] null у профиля без телефона и у
      * ребёнка, вошедшего по QR; [familyId] null — без семьи.
@@ -153,6 +157,14 @@ class FakeServer {
                 device.lastSeenAt = now
                 family(this, request, path, device)?.let { return it }
                 when {
+                    path == "/garage" && request.method == HttpMethod.Get ->
+                        ok(Garage.serializer(), Garage(garageCars.values.filter { it.sees(account(device.person).personId) }))
+                    path == "/garage" && request.method == HttpMethod.Post -> {
+                        val car = body(request, GarageWrite.serializer()).car
+                        val saved = car.copy(version = car.version + 1)
+                        garageCars[car.id] = saved
+                        ok(Car.serializer(), saved)
+                    }
                     request.method == HttpMethod.Get && path == "/auth/me" -> ok(Account.serializer(), account(device.person))
                     request.method == HttpMethod.Get && path == "/auth/devices" -> ok(DeviceList.serializer(), deviceList(device))
                     request.method == HttpMethod.Delete && path.startsWith("/auth/devices/") -> {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * services, iPhone — VisionKit), снять или выбрать фото (2.2а). Платформа отдаёт своё в `SemsovetApp`.
  */
 interface PhoneActions {
+    fun sharePdf(bytes: ByteArray): Boolean = false
     fun share(text: String)
 
     fun copy(text: String)

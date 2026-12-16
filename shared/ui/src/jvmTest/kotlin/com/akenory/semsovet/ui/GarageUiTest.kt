@@ -1,0 +1,40 @@
+package com.akenory.semsovet.ui
+
+import androidx.compose.ui.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+@OptIn(ExperimentalTestApi::class)
+class GarageUiTest {
+    @Test fun createAndReopen() = runComposeUiTest {
+        val phone = TestPhone()
+        showApp(phone)
+        waitForText("Гараж")
+        onNodeWithTag("garage").performClick()
+        waitForText("Добавить автомобиль")
+        waitUntil(5000) { onAllNodes(hasText("Добавить автомобиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Добавить автомобиль").performClick()
+        onNodeWithText("Марка, модель и год").performTextInput("Семейный автомобиль")
+        onNodeWithText("Только я").assertExists()
+        onNodeWithText("Сохранить автомобиль").performScrollTo().performClick()
+        waitForText("Нужно сделать", substring = true)
+        val saved = phone.server.garageCars.values.single()
+        assertFalse(saved.everyone)
+        assertEquals("Семейный автомобиль", saved.name)
+        onNodeWithText("Обновить список").performClick()
+        waitForText(saved.name)
+        onNodeWithText(saved.name).performClick()
+        onNodeWithText("Нужно сделать", substring = true).performClick()
+        onNodeWithText("Добавить дело").performClick()
+        onNodeWithText("Что сделать").performTextInput("Масло")
+        onNodeWithText("Сохранить дело").performScrollTo().performClick()
+        waitForText("Нужно сделать · 1")
+        onNodeWithText("Нужно сделать · 1").performClick()
+        onNodeWithText("Выполнено").performClick()
+        onNodeWithText("Фактические расходы, ₽").performTextInput("500,25")
+        onNodeWithText("Выполнено · Записать в историю").performScrollTo().performClick()
+        waitForText("Нужно сделать · 0")
+        assertEquals(50025L, phone.server.garageCars.values.single().spent())
+    }
+}

@@ -134,6 +134,11 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                     Text(Dates.short(today), style = SemsovetTheme.type.bodyLarge, color = SemsovetTheme.colors.inkMuted)
                     Text(Today.greeting(hour, me?.name), style = SemsovetTheme.type.headlineMedium, color = SemsovetTheme.colors.ink, modifier = Modifier.semantics { heading() })
                 }
+                familyState?.family?.let { family ->
+                    androidx.compose.runtime.key(familyKey, family.version) {
+                        com.akenory.semsovet.ui.garage.GarageCard(session, family, account.personId, today.toString())
+                    }
+                }
                 if (cards.isEmpty()) {
                     Quiet(tabs, onOpen)
                 }
