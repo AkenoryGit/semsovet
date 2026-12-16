@@ -40,7 +40,7 @@ private fun kmError(value: String) = if (value.isBlank() || value.toIntOrNull() 
 private fun amountError(value: String) = if (value.isBlank() || parseKopecks(value) != null) null else "Введите сумму, например 1250,50"
 
 @Composable
-private fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, choose: (T) -> Unit) {
+internal fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, choose: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { option ->
             Chip(label(option), selected == option, { choose(option) })
@@ -137,7 +137,7 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
 }
 
 @Composable
-internal fun EntryForm(car: Car, task: GarageTask?, today: String, busy: Boolean, save: (Car, String?) -> Unit) {
+internal fun EntryForm(car: Car, task: GarageTask?, today: String, busy: Boolean, save: (Car, List<String>) -> Unit) {
     val phone = LocalPhone.current
     var title by remember { mutableStateOf(task?.title.orEmpty()) }
     var kind by remember { mutableStateOf(if (task == null) ServiceKind.NOTE else ServiceKind.REPAIR) }
@@ -145,29 +145,37 @@ internal fun EntryForm(car: Car, task: GarageTask?, today: String, busy: Boolean
     var details by remember { mutableStateOf("") }
     var km by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf<String?>(null) }
+    var photos by remember { mutableStateOf(emptyList<String>()) }
     var error by remember { mutableStateOf("") }
     Choices(ServiceKind.entries, kind, { it.label }) { kind = it }
     Field("Название", title, 120) { title = it }
     Field("Дата ГГГГ-ММ-ДД", date, 10, error = dateError(date)) { date = it }
+    CalendarButton(date) { date = it }
     Field("Пробег, км", km, 8, keyboard = KeyboardType.Number, error = kmError(km)) { km = it }
     Field("Фактические расходы, ₽", amount, 13, keyboard = KeyboardType.Decimal, error = amountError(amount)) { amount = it }
     Field("Описание, сервис, работы и запчасти", details, 3000, multiline = true) { details = it }
-    Row {
+    if (photos.size < 4) Row {
         for (camera in listOf(false, true)) TextButton(onClick = {
-            phone.pickPhotos(camera, 1, { picked ->
-                picked.firstOrNull()?.let { photo = Base64.encode(it.full); error = "" }
+            phone.pickPhotos(camera, 4 - photos.size, { picked ->
+                val next = photos + picked.take(4 - photos.size).map { Base64.encode(it.full) }
+                if (next.sumOf { it.length } > 5_500_000) error = "Снимки занимают больше 4 МБ"
+                else { photos = next; error = "" }
             }, { error = it })
         }) { Text(if (camera) "Снять" else "Из галереи") }
     }
-    if (photo != null) TextButton(onClick = { photo = null }) { Text("Снимок прикреплён · Убрать") }
+    photos.indices.forEach { index ->
+        TextButton({ photos = photos.filterIndexed { i, _ -> i != index }; error = "" }) {
+            Text("Снимок ${index + 1} · Убрать")
+        }
+    }
     if (error.isNotEmpty()) Text(error)
     MainButton(if (task == null) "Сохранить запись" else "Выполнено · Записать в историю",
         modifier = Modifier.fillMaxWidth(), busy = busy,
         enabled = title.isNotBlank() && amountError(amount) == null && kmError(km) == null && dateError(date) == null,
         onClick = {
-            val entry = ServiceEntry(Ids.newId(), title.trim(), date, kind, details, km.toIntOrNull(), parseKopecks(amount), task?.source, photo != null)
-            save(car.record(entry, task?.id), photo)
+            val entry = ServiceEntry(Ids.newId(), title.trim(), date, kind, details, km.toIntOrNull(), parseKopecks(amount), task?.source, photos.isNotEmpty(),
+                extraPhotos = (photos.size - 1).coerceAtLeast(0))
+            save(car.record(entry, task?.id), photos)
         })
 }
 
@@ -183,6 +191,7 @@ internal fun TaskForm(car: Car, members: List<MemberInfo>, task: GarageTask?, so
     Field("Оценка, ₽", amount, 13, keyboard = KeyboardType.Decimal, error = amountError(amount)) { amount = it }
     Text("Напомнить в «Сегодня» при первом из двух условий")
     Field("Дата ГГГГ-ММ-ДД", draft.due.orEmpty(), 10, error = dateError(draft.due)) { draft = draft.copy(due = it.ifBlank { null }) }
+    CalendarButton(draft.due.orEmpty()) { draft = draft.copy(due = it) }
     Field("При пробеге, км", km, 8, keyboard = KeyboardType.Number, error = kmError(km)) { km = it }
     Text("Повторять после выполнения (необязательно)")
     Field("Через сколько км", draft.everyKm?.toString().orEmpty(), 6, keyboard = KeyboardType.Number, error = repeatError) {
@@ -235,5 +244,23 @@ internal fun Tasks(car: Car, members: List<MemberInfo>, today: String, editAllow
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarButton(value: String, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton({ open = true }) { Text("Выбрать в календаре") }
+    if (!open) return
+    val millis = runCatching { LocalDate.parse(value).takeIf { it.year in 1900..2100 }?.toEpochDays()?.times(86400000L) }.getOrNull()
+    val state = rememberDatePickerState(initialSelectedDateMillis = millis)
+    DatePickerDialog(onDismissRequest = { open = false }, confirmButton = {
+        TextButton({
+            state.selectedDateMillis?.let { choose(LocalDate.fromEpochDays((it / 86400000L).toInt()).toString()) }
+            open = false
+        }) { Text("Выбрать") }
+    }, dismissButton = { TextButton({ open = false }) { Text("Отмена") } }) {
+        DatePicker(state)
     }
 }

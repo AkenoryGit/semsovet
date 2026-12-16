@@ -135,10 +135,20 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                             }
                         }
                     } else if (page == Page.LOG || page == Page.DOCS) {
+                        var filter by remember { mutableStateOf<ServiceKind?>(null) }
+                        var month by remember { mutableStateOf<String?>(null) }
                         val entries = car.entries.asReversed().filter {
-                            page == Page.LOG || it.kind == ServiceKind.DOCUMENT || it.photo
+                            (page == Page.LOG || it.kind == ServiceKind.DOCUMENT || it.photo) &&
+                                (filter == null || it.kind == filter) && it.date.startsWith(month.orEmpty())
                         }.sortedByDescending { it.date }
                         LazyColumn(verticalArrangement = gap) {
+                            item {
+                                Choices(listOf(null) + ServiceKind.entries, filter, { it?.label ?: "Все работы" }) { filter = it }
+                                Choices(listOf(null) + car.entries.map { it.date.take(7) }.distinct().sortedDescending(),
+                                    month, { it ?: "Все месяцы" }) { month = it }
+                                Text("По выборке · " + rubles(entries.sumOf { it.cost ?: 0L }))
+                                TextButton({ page = Page.PDF }) { Text("Вся история в PDF") }
+                            }
                             if (entries.isEmpty()) item { Text("Пока нет записей") }
                             items(entries, key = { it.id }) { entry ->
                                 OutlinedCard(Modifier.fillMaxWidth()) {
@@ -150,6 +160,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                         members.find { it.id == entry.author }?.let { Text(it.name) }
                                         car.entries.find { it.id == entry.source }?.let { Text("По записи «${it.title}»") }
                                         if (entry.photo) Snapshot(session, car.id, entry.id)
+                                        repeat(entry.extraPhotos) { Snapshot(session, car.id, entry.id + "_" + it) }
                                         if (car.edits(me)) TextButton(onClick = {
                                             source = entry.id
                                             task = null
@@ -196,7 +207,9 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                 if (canEdit) TextButton(onClick = { page = Page.EDIT }) { Text("Изменить автомобиль и пробег") }
                             }
                             Page.EDIT -> CarForm(car, members, me, busy) { updated, image -> save(updated, null, image) }
-                            Page.ENTRY -> EntryForm(car, task, today, busy) { updated, image -> save(updated, image) }
+                            Page.ENTRY -> EntryForm(car, task, today, busy) { updated, images ->
+                                save(updated, images.firstOrNull(), extras = images.drop(1))
+                            }
                             Page.TASK -> TaskForm(car, members, task, source, busy) { save(it, null) }
                             Page.TODO -> Tasks(car, members, today, canEdit && !busy, focus?.second,
                                 edit = { task = it; source = it?.source; page = Page.TASK },
