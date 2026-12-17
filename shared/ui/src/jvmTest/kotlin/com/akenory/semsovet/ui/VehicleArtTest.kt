@@ -45,11 +45,32 @@ class VehicleArtTest {
         onNodeWithContentDescription("Микроавтобус").assertIsDisplayed()
     }
 
-    @Test fun allBodiesAndGolfColors() {
+    @Test fun sameBodyHasSamePixelsForAllModels() = runComposeUiTest {
+        val cars = listOf(
+            Car("a", "me", "Личная", make = "Volkswagen", model = "Golf V"),
+            Car("b", "me", "Семейная", make = "Kia", model = "Ceed"),
+            Car("c", "me", "Любое имя", body = "HATCH"),
+        )
+        // Сравниваем в одной позиции, чтобы одинаково округлялись полупрозрачные края.
+        val current = mutableStateOf(cars.first())
+        setContent { VehicleArt(current.value, Modifier.size(240.dp, 150.dp).testTag("preview")) }
+        val renders = cars.map { car ->
+            runOnIdle { current.value = car }
+            waitForIdle()
+            onNodeWithTag("preview").captureToImage().toPixelMap()
+        }
+        val expected = renders.last()
+        for (actual in renders.dropLast(1)) {
+            for (y in 0 until expected.height) for (x in 0 until expected.width)
+                assertEquals(expected[x, y], actual[x, y])
+        }
+    }
+
+    @Test fun allBodiesAndPaintColors() {
         assertEquals(12, Body.entries.map { it.sprite }.distinct().size)
         for (dark in listOf(false, true)) runComposeUiTest {
             val cars = Body.entries.map { Car("demo", "me", it.label, body = it.name) } +
-                List(4) { Car("demo", "me", "Golf V · 5 дверей", make = "Volkswagen", model = "Golf V") }
+                List(4) { Car("demo", "me", "Хэтчбек", body = Body.HATCH.name) }
             val colors = listOf(0x173660, 0xb32630, 0x216451, 0xabb1b6, 0xf1ad27, 0x5589c1,
                 0x222326, 0xb32630, 0x704638, 0x216451, 0xf5f4ed, 0x5589c1, 0x173660, 0xb32630, 0xf5f4ed, 0x216451)
             setContent {

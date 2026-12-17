@@ -2,6 +2,11 @@ package com.akenory.semsovet.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,29 +15,60 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.wire.Car
 import com.akenory.semsovet.ui.garage.*
-import com.akenory.semsovet.ui.resources.Res
-import com.akenory.semsovet.ui.resources.vehicle_golf
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 
 @OptIn(ExperimentalTestApi::class)
 class VehicleSelectionTest {
-    @Test fun modelArtIsNotABody() {
-        val old = Car("demo", "me", "Golf V", body = "GOLF")
-        assertEquals(Body.HATCH, old.shape())
-        assertEquals(Res.drawable.vehicle_golf, old.vehicleSprite())
-        assertEquals(Body.WAGON.sprite, old.copy(body = "WAGON").vehicleSprite())
-        for ((make, models) in catalogue) for ((model, body) in models) {
-            val car = old.copy(make = make, model = model)
-            assertEquals(body, car.shape(), "$make $model")
-            val sprite = if (make == "Volkswagen" && model == "Golf V") Res.drawable.vehicle_golf else body.sprite
-            assertEquals(sprite, car.vehicleSprite(), "$make $model")
+    @Test fun modelAndNicknameCannotOverrideBodyArt() {
+        val golf = Car("demo", "me", "Дача", make = "Volkswagen", model = "Golf V")
+        assertEquals(Body.HATCH, golf.shape())
+        assertEquals(Body.HATCH, golf.copy(make = "Kia", model = "Ceed").shape())
+        val plain = Car("demo", "me", "")
+        for (title in listOf("Golf V", "Гольф 5", "VW Golf 2006")) {
+            assertEquals(plain.shape(), plain.copy(name = title).shape())
         }
-        assertNotEquals(Res.drawable.vehicle_golf, old.copy(make = "Toyota", model = "Golf V").vehicleSprite())
-        assertEquals(Body.HATCH.sprite, old.copy(make = "Kia", model = "Ceed").vehicleSprite())
-        assertEquals(Body.SEDAN.sprite, old.copy(make = "Volkswagen", model = "Golf VI").vehicleSprite())
+        for ((make, models) in catalogue) for ((model, body) in models) {
+            val car = Car("demo", "me", "Golf V", make = make, model = model, body = "GOLF")
+            assertEquals(body, car.shape(), "$make $model")
+        }
+    }
+
+    @Test fun changingSavedModelClearsGeneratedNameAndYear() = runComposeUiTest {
+        val stored = mutableStateOf(Car("demo", "me", "Volkswagen Golf V 2006",
+            make = "Volkswagen", model = "Golf V", year = 2006, body = "GOLF", version = 1))
+        setContent {
+            SemsovetTheme(darkTheme = true) {
+                key(stored.value.version) {
+                    Surface(Modifier.size(352.dp, 730.dp).testTag("edit")) {
+                        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CarForm(stored.value, emptyList(), "me", false) { car, _ ->
+                                stored.value = car.copy(version = car.version + 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun tap(label: String) = onNode(hasText(label) and !hasSetTextAction()).performScrollTo().performClick()
+        tap("Tiguan")
+        onNodeWithText("2006", substring = true).assertDoesNotExist()
+        onNodeWithText("Кроссовер").assertIsSelected()
+        tap("Golf V")
+        onNodeWithText("2006").assertExists()
+        tap("Toyota")
+        tap("Camry")
+        onNodeWithText("Golf", substring = true).assertDoesNotExist()
+        onNodeWithText("2006", substring = true).assertDoesNotExist()
+        tap("Сохранить автомобиль")
+        onNodeWithText("Toyota Camry").assertExists()
+        assertEquals("Toyota Camry", stored.value.name)
+        assertEquals(null, stored.value.year)
+        assertEquals("SEDAN", stored.value.body)
+        onNodeWithText("2006", substring = true).assertDoesNotExist()
+        onNodeWithTag("edit").saveGarageScreen("camry-reopened")
     }
 
     @Test fun repairLegacyBodyOnSave() = runComposeUiTest {
@@ -51,6 +87,27 @@ class VehicleSelectionTest {
         assertEquals(old.copy(body = "CROSS"), saved)
     }
 
+    @Test fun changingModelKeepsCustomNameAndExplicitColor() = runComposeUiTest {
+        val old = Car("demo", "me", "Дача", make = "Volkswagen", model = "Golf V",
+            year = 2006, paint = 0x173660, body = "HATCH", version = 1)
+        var saved: Car? = null
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.6f)) {
+                SemsovetTheme {
+                    Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                        CarForm(old, emptyList(), "me", false) { car, _ -> saved = car }
+                    }
+                }
+            }
+        }
+        onNodeWithText("Модель").performTextClearance()
+        onNodeWithText("2006").assertDoesNotExist()
+        onNodeWithText("Модель").performTextReplacement("tiguan")
+        onNodeWithText("Кроссовер").assertIsSelected()
+        onNodeWithText("Сохранить автомобиль").performScrollTo().performClick()
+        assertEquals(old.copy(model = "tiguan", year = null, body = "CROSS"), saved)
+    }
+
     @Test fun golfToTiguan() = runComposeUiTest {
         var saved: Car? = null
         setContent {
@@ -64,11 +121,14 @@ class VehicleSelectionTest {
             }
         }
         fun tap(label: String) = onNode(hasText(label) and !hasSetTextAction()).performScrollTo().performClick()
+        onNodeWithText("Golf", substring = true).assertDoesNotExist()
+        onNodeWithText("2006", substring = true).assertDoesNotExist()
         tap("Volkswagen")
         tap("Golf V")
         onNodeWithText("Хэтчбек").assertIsSelected()
         onNodeWithText("2006").assertDoesNotExist()
         onNodeWithTag("form").saveGarageScreen("golf-hatch")
+        onNodeWithText("Год выпуска").performTextReplacement("2006")
         tap("Tiguan")
         onNodeWithText("2006").assertDoesNotExist()
         onNodeWithText("Кроссовер").assertIsSelected()
@@ -87,11 +147,13 @@ class VehicleSelectionTest {
         onNodeWithText("Год выпуска").performTextReplacement("2019")
         tap("Toyota")
         tap("Camry")
+        onNodeWithText("2019").assertDoesNotExist()
         onNodeWithText("Седан").assertIsSelected()
+        onNodeWithText("Год выпуска").performTextReplacement("2020")
         tap("Сохранить автомобиль")
         val car = checkNotNull(saved)
         assertEquals("SEDAN", car.body)
-        assertEquals("Toyota Camry 2019", car.name)
-        assertEquals(2019, car.year)
+        assertEquals("Toyota Camry 2020", car.name)
+        assertEquals(2020, car.year)
     }
 }

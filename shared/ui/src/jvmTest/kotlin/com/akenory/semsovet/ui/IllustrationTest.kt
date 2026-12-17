@@ -9,23 +9,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.ui.components.Art
 import com.akenory.semsovet.ui.components.Illustration
-import com.akenory.semsovet.ui.components.carArt
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class IllustrationTest {
-    @Test fun golfNames() {
-        for (name in listOf("Volkswagen Golf V", "VW Golf 2006", "Гольф 5", "Golf V 2006")) {
-            assertEquals(Art.GOLF, carArt(name))
-        }
-        for (name in listOf("VW Golf VI", "Golf 7", "Golf 2015", "Поло")) {
-            assertEquals(Art.GARAGE, carArt(name))
-        }
-    }
-
     @Test fun bothThemes() = runComposeUiTest {
         setContent {
             Row {

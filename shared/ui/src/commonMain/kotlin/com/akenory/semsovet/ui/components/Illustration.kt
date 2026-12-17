@@ -15,12 +15,8 @@ import kotlin.math.roundToInt
 internal enum class Art(val x: Int, val y: Int, val w: Int, val h: Int) {
     HOUSE(24, 53, 417, 366), SHOP(451, 42, 359, 380), GIFT(858, 58, 354, 360),
     FAMILY(4, 436, 415, 382), FILES(449, 468, 359, 336), DATE(844, 452, 387, 363),
-    MEAL(10, 870, 395, 341), GOLF(405, 900, 418, 277), GARAGE(832, 905, 419, 264)
+    MEAL(10, 870, 395, 341), GARAGE(832, 905, 419, 264)
 }
-
-// Совместимость с записями, где марка, модель и год хранились в названии.
-private val golfName = Regex("""(?:^|[^а-яёa-z0-9])(?:golf|гольф)[\s,./–—-]+(?:v|5|2006)(?:$|[^а-яёa-z0-9])""")
-internal fun carArt(name: String) = if (golfName.containsMatchIn(name.lowercase())) Art.GOLF else Art.GARAGE
 
 /** Подпись и действие задаёт родительская карточка. */
 @Composable

@@ -64,7 +64,7 @@ class RedesignTest {
         val person = checkNotNull(phone.session.family.state.value).account.personId
         val car = Car("car", person, "Golf 2006", tasks = listOf(GarageTask("policy", "Страховка", due = "2021-01-01")),
             entries = listOf(ServiceEntry("oil", "Масло", "2026-03-01", cost = 101)), version = 1)
-        assertEquals(Body.HATCH, car.shape())
+        assertEquals(Body.SEDAN, car.shape())
         assertEquals(Body.SEDAN, car.copy(name = "Другая").shape())
         assertEquals(Body.VAN, car.copy(body = "VAN").shape())
         phone.server.garageCars["car"] = car

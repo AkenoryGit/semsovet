@@ -13,7 +13,7 @@ class GarageScreensTest {
         for (dark in listOf(false, true)) for ((label, dims) in mapOf("iphone" to (390.dp to 740.dp), "android" to Folded, "fold" to Unfolded)) runComposeUiTest {
             val phone = TestPhone()
             val person = checkNotNull(phone.session.family.state.value).account.personId
-            phone.server.garageCars["a"] = Car("a",person,"Volkswagen Golf V",184200,year = 2006, version = 1,
+            phone.server.garageCars["a"] = Car("a",person,"Семейная",184200,make = "Toyota", model = "Camry", year = 2020, version = 1,
                 tasks = listOf(GarageTask("oil","Заменить масло", Urgency.NOW, atKm=184200)))
             showApp(phone, size = { dims }, dark = dark, platform = if (label=="iphone") Platform.IOS else Platform.ANDROID)
             fun snap(tag: String) = onNodeWithTag(tag).saveGarageScreen("$label-$dark-$tag")

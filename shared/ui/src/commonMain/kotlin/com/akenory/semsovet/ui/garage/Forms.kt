@@ -48,6 +48,12 @@ internal fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, ch
     }
 }
 
+private fun vehicleName(make: String, model: String, year: String) =
+    if (make.isBlank() && model.isBlank()) ""
+    else listOf(make, model, year).filter { it.isNotBlank() }.joinToString(" ")
+
+private fun modelKey(make: String, model: String) = make.trim().lowercase() to model.trim().lowercase()
+
 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
 @Composable
 internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Boolean, save: (Car, String?) -> Unit) {
@@ -60,28 +66,49 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
     val phone = LocalPhone.current
     var image by remember { mutableStateOf<ByteArray?>(null) }
     var failure by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf(car.year?.toString().orEmpty()) }
-    var hex by remember { mutableStateOf((car.paint ?: 0x173660).toString(16).padStart(6, '0')) }
+    // В старых карточках автоматически составленное имя хранится как обычная строка.
+    val originalYear = car.year?.toString().orEmpty()
+    val automaticName = car.name.isNotBlank() && car.name == vehicleName(car.make, car.model, originalYear)
+    var typedName by remember { mutableStateOf<String?>(null) }
+    // Год относится к выбранной модели. При возврате к ней восстанавливаем ввод.
+    val originalSelection = modelKey(car.make, car.model)
+    val years = remember { mutableStateMapOf<Pair<String, String>, String>() }
+    val selection = modelKey(draft.make, draft.model)
+    val year = years[selection] ?: if (selection == originalSelection) originalYear else ""
+    val generated = vehicleName(draft.make, draft.model, year)
+    val name = typedName ?: if (automaticName) generated else car.name
+    var hex by remember { mutableStateOf((car.paint ?: DEFAULT_PAINT).toString(16).padStart(6, '0')) }
     val yearOk = year.isEmpty() || year.toIntOrNull() in 1886..2100
     val colorOk = hex.matches(Regex("[0-9a-fA-F]{6}"))
     fun choose(make: String, model: String) {
         if (draft.make == make && draft.model == model) return
-        draft = draft.copy(make = make, model = model, body = catalogue[make]?.get(model)?.name.orEmpty())
+        val next = modelKey(make, model)
+        if (selection == next) {
+            draft = draft.copy(make = make, model = model)
+            return
+        }
+        // Год могли ввести до выбора марки или модели.
+        if (selection.second.isEmpty() && (selection.first.isEmpty() || selection.first == next.first) &&
+            selection in years && year.isNotEmpty() && next !in years) {
+            years[next] = year
+            years.remove(selection)
+        }
+        draft = draft.copy(make = make, model = model, body = suggestedBody(make, model)?.name.orEmpty())
     }
     fun chooseMake(make: String) {
         if (make != draft.make) choose(make, "")
     }
-    Field("Название автомобиля", draft.name, 120) { draft = draft.copy(name = it) }
+    Field("Название автомобиля", name, 120) { typedName = it }
     Field("Марка", draft.make, 40, change = ::chooseMake)
     Choices(catalogue.keys.toList(), draft.make, { it }, ::chooseMake)
     Field("Модель", draft.model, 60) { choose(draft.make, it) }
-    catalogue[draft.make]?.let { models ->
+    modelsFor(draft.make).takeIf { it.isNotEmpty() }?.let { models ->
         Choices(models.keys.toList(), draft.model, { it }) { choose(draft.make, it) }
     }
-    Field("Год выпуска", year, 4, keyboard = KeyboardType.Number, error = if (yearOk) null else "Год от 1886 до 2100") { year = it }
+    Field("Год выпуска", year, 4, keyboard = KeyboardType.Number, error = if (yearOk) null else "Год от 1886 до 2100") { years[selection] = it }
     BodyPicker(draft) { draft = draft.copy(body = it.name) }
-    val palette = listOf(0x173660,0x222326,0xf5f4ed,0xabb1b6,0xb32630,0x216451,0xf1ad27,0x704638,0x5589c1)
-    val names = listOf("Тёмно-синий","Чёрный","Белый","Серебристый","Красный","Зелёный","Жёлтый","Коричневый","Голубой")
+    val palette = listOf(DEFAULT_PAINT,0x222326,0xf5f4ed,0x173660,0xb32630,0x216451,0xf1ad27,0x704638,0x5589c1)
+    val names = listOf("Серебристый","Чёрный","Белый","Тёмно-синий","Красный","Зелёный","Жёлтый","Коричневый","Голубой")
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         palette.forEachIndexed { index, rgb ->
             TextButton({ draft = draft.copy(paint = rgb); hex = rgb.toString(16).padStart(6, '0') }) {
@@ -90,7 +117,7 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
             }
         }
     }
-    Field("Цвет HEX", hex, 6, error = if (colorOk) null else "Шесть знаков, например 173660") {
+    Field("Цвет HEX", hex, 6, error = if (colorOk) null else "Шесть знаков, например ABB1B6") {
         hex = it
         if (it.matches(Regex("[0-9a-fA-F]{6}"))) draft = draft.copy(paint = it.toInt(16))
     }
@@ -109,7 +136,7 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
     Field("Госномер", draft.plate, 20) { draft = draft.copy(plate = it) }
     Field("VIN", draft.vin, 17) { draft = draft.copy(vin = it.uppercase()) }
     Field("Двигатель", draft.engine, 80) { draft = draft.copy(engine = it) }
-    val display = draft.name.trim().ifBlank { listOf(draft.make, draft.model, year).filter { it.isNotBlank() }.joinToString(" ") }
+    val display = name.trim().ifBlank { generated }
     Field("Пробег, км", km, 8, keyboard = KeyboardType.Number, error = warning) { km = it }
     Field("Покупка и заметки", draft.info, 3000, multiline = true) { draft = draft.copy(info = it) }
     if (car.owner == me) {
@@ -132,7 +159,7 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
         }
     }
     MainButton("Сохранить автомобиль", modifier = Modifier.fillMaxWidth(), busy = busy,
-        enabled = yearOk && colorOk && (draft.name + draft.make + draft.model).isNotBlank() && warning == null, onClick = {
+        enabled = yearOk && colorOk && display.isNotBlank() && warning == null, onClick = {
             val updated = draft.copy(
                 name = display, year = year.toIntOrNull(), km = mileage,
                 body = if (draft.body == "GOLF") draft.shape().name else draft.body,

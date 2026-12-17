@@ -25,8 +25,6 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.wire.Car
-import com.akenory.semsovet.ui.components.Art
-import com.akenory.semsovet.ui.components.carArt
 import com.akenory.semsovet.ui.resources.*
 import com.akenory.semsovet.ui.theme.Corners
 import com.akenory.semsovet.ui.theme.SemsovetTheme
@@ -59,24 +57,17 @@ internal val catalogue = mapOf(
     "Ford" to mapOf("Focus" to Body.HATCH, "Transit" to Body.VAN),
 )
 
-// Для старых карточек без полей марки и модели сохраняем распознавание по названию.
-// При заполненной модели название (например, прежнее имя машины) её не переопределяет.
-private fun Car.isGolfV(): Boolean {
-    if (make.isBlank() && model.isBlank()) return carArt(name) == Art.GOLF
-    return make.trim().lowercase() in volkswagenNames && model.trim().lowercase() in golfNames
-}
+internal const val DEFAULT_PAINT = 0xabb1b6
 
-private val volkswagenNames = setOf("volkswagen", "vw", "фольксваген")
-private val golfNames = setOf("golf v", "golf 5", "гольф v", "гольф 5")
+internal fun modelsFor(make: String) = catalogue.entries
+    .firstOrNull { it.key.equals(make.trim(), ignoreCase = true) }?.value.orEmpty()
 
-// В старых версиях GOLF можно было сохранить у любой модели. Код не входит в Body,
-// поэтому для таких записей кузов определяется заново по марке и модели.
+internal fun suggestedBody(make: String, model: String) = modelsFor(make).entries
+    .firstOrNull { it.key.equals(model.trim(), ignoreCase = true) }?.value
+
 internal fun Car.shape(): Body = Body.entries.find { it.name == body }
-    ?: catalogue[make]?.get(model)
-    ?: if (isGolfV()) Body.HATCH else Body.SEDAN
-
-internal fun Car.vehicleSprite(type: Body = shape()): DrawableResource =
-    if (type == Body.HATCH && isGolfV()) Res.drawable.vehicle_golf else type.sprite
+    ?: suggestedBody(make, model)
+    ?: Body.SEDAN
 
 // Каналы текстуры из PackVehicles: R — свет и нейтральные детали,
 // G — вклад краски, B — фонари. Прозрачность и геометрия всегда одинаковы.
@@ -92,12 +83,12 @@ private fun paintFilter(color: Color) = ColorFilter.colorMatrix(
 @Composable
 internal fun VehicleArt(car: Car, modifier: Modifier) {
     val type = car.shape()
-    VehicleImage(car.vehicleSprite(type), car.paint, modifier, type.label)
+    VehicleImage(type.sprite, car.paint, modifier, type.label)
 }
 
 @Composable
 private fun VehicleImage(sprite: DrawableResource, rgb: Int?, modifier: Modifier, description: String?) {
-    val paint by animateColorAsState(Color(0xff000000.toInt() or (rgb ?: 0x173660)))
+    val paint by animateColorAsState(Color(0xff000000.toInt() or (rgb ?: DEFAULT_PAINT)))
     Image(
         bitmap = imageResource(sprite),
         contentDescription = description,
@@ -131,7 +122,7 @@ internal fun BodyPicker(car: Car, select: (Body) -> Unit) {
                     .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                VehicleImage(car.vehicleSprite(type), car.paint, Modifier.size(104.dp, 66.dp), description = null)
+                VehicleImage(type.sprite, car.paint, Modifier.size(104.dp, 66.dp), description = null)
                 Text(type.label, style = SemsovetTheme.type.labelLarge, color = colors.ink)
             }
         }

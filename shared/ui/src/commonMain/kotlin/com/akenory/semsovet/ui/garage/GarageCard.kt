@@ -4,9 +4,6 @@ import com.akenory.semsovet.ui.components.MainButton
 import com.akenory.semsovet.ui.components.Icons
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import androidx.compose.ui.Alignment
-import com.akenory.semsovet.ui.components.Art
-import com.akenory.semsovet.ui.components.Illustration
-import com.akenory.semsovet.ui.components.carArt
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
