@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import com.akenory.semsovet.core.wire.Car
+import com.akenory.semsovet.ui.garage.VehicleArt
 import com.akenory.semsovet.data.account.Outcome
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -156,7 +157,7 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                             .sortedWith(compareBy({ it.second.priority }, { it.second.due ?: "9999" }))
                         alerts.forEach { (car, task) ->
                             HomeCard(car.name, task.title, task.due ?: task.atKm?.let { "$it км" } ?: task.priority.label,
-                                "garage-" + task.id, com.akenory.semsovet.ui.components.carArt(car.name)) {
+                                "garage-" + task.id, vehicle = car) {
                                 target = car.id to task.id
                             }
                         }
@@ -208,11 +209,12 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
 
 /** Карточка Главной: заголовок, подпись, до одного своего действия; нажатие по карточке открывает раздел. */
 @Composable
-private fun HomeCard(title: String, text: String, extra: String?, tag: String, art: Art, action: String? = null, onAction: () -> Unit = {}, onClick: () -> Unit) {
+private fun HomeCard(title: String, text: String, extra: String?, tag: String, art: Art = Art.GARAGE, vehicle: Car? = null, action: String? = null, onAction: () -> Unit = {}, onClick: () -> Unit) {
     val colors = SemsovetTheme.colors
     Card(Modifier.clip(Corners.card).clickable(role = Role.Button, onClick = onClick).testTag(tag)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Illustration(art, Modifier.size(64.dp))
+            if (vehicle != null) VehicleArt(vehicle, Modifier.size(80.dp, 64.dp))
+            else Illustration(art, Modifier.size(64.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(title, style = SemsovetTheme.type.titleMedium, color = colors.ink)
                 if (text.isNotEmpty()) Text(text, style = SemsovetTheme.type.bodyLarge, color = colors.inkMuted)

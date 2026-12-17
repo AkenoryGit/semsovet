@@ -76,7 +76,7 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
         Choices(models.keys.toList(), draft.model, { it }) { choose(draft.make, it) }
     }
     Field("Год выпуска", year, 4, keyboard = KeyboardType.Number, error = if (yearOk) null else "Год от 1886 до 2100") { year = it }
-    Choices(Body.entries, draft.shape(), { it.label }) { draft = draft.copy(body = it.name) }
+    BodyPicker(draft) { draft = draft.copy(body = it.name) }
     val palette = listOf(0x173660,0x222326,0xf5f4ed,0xabb1b6,0xb32630,0x216451,0xf1ad27,0x704638,0x5589c1)
     val names = listOf("Тёмно-синий","Чёрный","Белый","Серебристый","Красный","Зелёный","Жёлтый","Коричневый","Голубой")
     Row(Modifier.horizontalScroll(rememberScrollState())) {

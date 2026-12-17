@@ -1,30 +1,52 @@
 package com.akenory.semsovet.ui.garage
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.runtime.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.semantics.*
-import com.akenory.semsovet.ui.components.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.akenory.semsovet.core.wire.Car
+import com.akenory.semsovet.ui.components.Art
+import com.akenory.semsovet.ui.components.carArt
+import com.akenory.semsovet.ui.resources.*
+import com.akenory.semsovet.ui.theme.Corners
+import com.akenory.semsovet.ui.theme.SemsovetTheme
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.imageResource
 
-internal enum class Body(val label: String, val roof: Float, val rear: Float, val end: Float, val lift: Float = 0f) {
-    SEDAN("Седан", 40f, 222f, 316f),
-    HATCH("Хэтчбек", 33f, 238f, 283f),
-    WAGON("Универсал", 35f, 279f, 326f),
-    LIFTBACK("Лифтбек", 40f, 213f, 325f),
-    COUPE("Купе", 50f, 205f, 306f),
-    CABRIO("Кабриолет", 48f, 150f, 305f),
-    SUV("Внедорожник", 17f, 269f, 299f, 12f),
-    CROSS("Кроссовер", 26f, 245f, 302f, 8f),
-    MPV("Минивэн", 20f, 269f, 315f),
-    PICKUP("Пикап", 26f, 207f, 339f, 10f),
-    VAN("Фургон", 9f, 304f, 318f),
-    BUS("Микроавтобус", 9f, 310f, 328f),
-    GOLF("Golf V · 5 дверей", 32f, 241f, 288f)
+internal enum class Body(val label: String, val sprite: DrawableResource) {
+    SEDAN("Седан", Res.drawable.vehicle_sedan),
+    HATCH("Хэтчбек", Res.drawable.vehicle_hatch),
+    WAGON("Универсал", Res.drawable.vehicle_wagon),
+    LIFTBACK("Лифтбек", Res.drawable.vehicle_liftback),
+    COUPE("Купе", Res.drawable.vehicle_coupe),
+    CABRIO("Кабриолет", Res.drawable.vehicle_cabrio),
+    SUV("Внедорожник", Res.drawable.vehicle_suv),
+    CROSS("Кроссовер", Res.drawable.vehicle_cross),
+    MPV("Минивэн", Res.drawable.vehicle_mpv),
+    PICKUP("Пикап", Res.drawable.vehicle_pickup),
+    VAN("Фургон", Res.drawable.vehicle_van),
+    BUS("Микроавтобус", Res.drawable.vehicle_bus),
+    GOLF("Golf V · 5 дверей", Res.drawable.vehicle_golf),
 }
 
 internal val catalogue = mapOf(
@@ -37,70 +59,67 @@ internal val catalogue = mapOf(
     "Škoda" to mapOf("Octavia" to Body.LIFTBACK, "Rapid" to Body.LIFTBACK),
     "Ford" to mapOf("Focus" to Body.HATCH, "Transit" to Body.VAN),
 )
+
 internal fun Car.shape() = Body.entries.find { it.name == body }
-    ?: if (carArt(name) == Art.GOLF) Body.GOLF else catalogue[make]?.get(model) ?: Body.SEDAN
+    ?: catalogue[make]?.get(model)
+    ?: if (carArt(name) == Art.GOLF) Body.GOLF else Body.SEDAN
+
+// Каналы текстуры из PackVehicles: R — свет и нейтральные детали,
+// G — вклад краски, B — фонари. Прозрачность и геометрия всегда одинаковы.
+private fun paintFilter(color: Color) = ColorFilter.colorMatrix(
+    ColorMatrix(floatArrayOf(
+        1f, color.red,   1f, 0f, 0f,
+        1f, color.green, 0f, 0f, 0f,
+        1f, color.blue,  0f, 0f, 0f,
+        0f, 0f,          0f, 1f, 0f,
+    ))
+)
 
 @Composable
 internal fun VehicleArt(car: Car, modifier: Modifier) {
     val type = car.shape()
-    val paint by animateColorAsState(Color(0xff000000.toInt() or (car.paint ?: 0x173660)))
-    if (type == Body.GOLF && (car.paint ?: 0x173660) == 0x173660) {
-        Illustration(Art.GOLF, modifier)
-        return
+    VehicleImage(type, car.paint, modifier, type.label)
+}
+
+@Composable
+private fun VehicleImage(type: Body, rgb: Int?, modifier: Modifier, description: String?) {
+    val paint by animateColorAsState(Color(0xff000000.toInt() or (rgb ?: 0x173660)))
+    Image(
+        bitmap = imageResource(type.sprite),
+        contentDescription = description,
+        modifier = modifier,
+        colorFilter = remember(paint) { paintFilter(paint) },
+        filterQuality = FilterQuality.High,
+    )
+}
+
+@Composable
+internal fun BodyPicker(car: Car, select: (Body) -> Unit) {
+    val selected = car.shape()
+    val colors = SemsovetTheme.colors
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = selected.ordinal)
+    LaunchedEffect(selected) {
+        val layout = state.layoutInfo
+        val visible = layout.visibleItemsInfo.any {
+            it.index == selected.ordinal && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
+        }
+        if (!visible) state.scrollToItem(selected.ordinal)
     }
-    Canvas(modifier.semantics { contentDescription = type.label }) {
-        val scale = minOf(size.width / 360, size.height / 184)
-        val ink = Color(0xff202936)
-        val chrome = Color(0xffc7d3de)
-        val glass = Brush.verticalGradient(listOf(Color(0xff9aafbe), ink), 20f, 97f)
-        val coat = Brush.verticalGradient(listOf(lerp(paint, Color.White, .38f), paint, lerp(paint, Color.Black, .45f)), 24f, 149f)
-        val end = type.end
-        val top = type.roof
-        val rear = type.rear
-        val low = 145f - type.lift
-        val van = type == Body.VAN || type == Body.BUS
-        val cab = type == Body.CABRIO
-        val tail = when (type) {
-            Body.PICKUP, Body.VAN -> rear + 3
-            Body.SEDAN, Body.COUPE -> end - 45
-            else -> end - 8
-        }
-        fun polygon(vararg xy: Float) = Path().apply {
-            moveTo(xy[0], xy[1])
-            for (i in 2 until xy.size step 2) lineTo(xy[i], xy[i+1])
-            close()
-        }
-        withTransform({
-            translate((size.width - end * scale) / 2, (size.height - 184 * scale) / 2)
-            scale(scale, scale, Offset.Zero)
-        }) {
-            drawOval(Color.Black.copy(.14f), Offset(12f, 130f), Size(end - 8, 41f))
-            drawCircle(ink, 23f, Offset(50f, 140f))
-            val pillar = if (van) 111f else 153f
-            val base = if (van) 45f else 84f
-            drawPath(polygon(12f,107f,base,87f,pillar-56,top+7,pillar,top,rear,top,
-                tail,76f,end,80f,end,low-20,110f,low+7,15f,low), coat)
-            drawPath(polygon(base,87f,pillar-55,top+11,pillar-6,top+6,pillar-39,90f),glass)
-            if (!cab) {
-                val window = if (type == Body.VAN) 172f else tail-4
-                drawPath(polygon(pillar-31,90f,pillar,top+6,minOf(window,rear-4),top+5,window,75f),glass)
-                drawLine(ink,Offset(pillar+35,top+4),Offset(pillar+28,85f),6f)
+    Text("Кузов", style = SemsovetTheme.type.titleMedium, color = colors.ink)
+    LazyRow(Modifier.fillMaxWidth().selectableGroup(), state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(Body.entries, key = { it.name }) { type ->
+            val active = type == selected
+            Column(
+                Modifier.widthIn(min = 124.dp).clip(Corners.action)
+                    .background(if (active) colors.blush else colors.tile)
+                    .border(if (active) 2.dp else 1.dp, if (active) colors.kumach else colors.line, Corners.action)
+                    .selectable(active, role = Role.RadioButton) { select(type) }
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                VehicleImage(type, car.paint, Modifier.size(104.dp, 66.dp), description = null)
+                Text(type.label, style = SemsovetTheme.type.labelLarge, color = colors.ink)
             }
-            drawPath(polygon(12f,107f,base,87f,pillar-39,90f,108f,113f),lerp(paint,Color.White,.24f))
-            drawPath(polygon(12f,107f,108f,113f,110f,low+7,15f,low),coat)
-            drawLine(Color.White.copy(.55f),Offset(111f,113f),Offset(end,91f),2f)
-            drawPath(polygon(37f,115f,81f,117f,76f,132f,41f,130f),ink)
-            for (x in listOf(16f,82f)) drawRoundRect(Color(0xfffff5cd),Offset(x,if (x<20) 112f else 116f),Size(21f,9f),CornerRadius(4f))
-            drawRoundRect(Color(0xffde362f),Offset(end-15,84f),Size(15f,11f),CornerRadius(3f))
-            for (x in listOf(141f,end-42)) {
-                val center = Offset(x,if (x<150) 145f else 125f)
-                drawCircle(ink,27f,center)
-                drawCircle(chrome,17f,center)
-                drawCircle(Color.Gray,12f,center)
-                repeat(5) { rotate(it*72f,center) { drawLine(chrome,center,center+Offset(0f,14f),4f) } }
-            }
-            for (x in if (cab || type == Body.COUPE || van) listOf(175f) else listOf(175f,220f))
-                drawLine(chrome,Offset(x,94f),Offset(x+10,93f),3f)
         }
     }
 }
