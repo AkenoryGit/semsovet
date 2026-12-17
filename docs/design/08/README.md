@@ -54,3 +54,13 @@ art=shared/ui/src/commonMain/composeResources/drawable
 java docs/design/08/PackVehicles.java docs/design/08/vehicles/cars.png docs/design/08/vehicles/utility.png "$art/family_art.png" "$art"
 ./gradlew :shared:ui:jvmTest --tests '*VehicleArtTest*'
 ```
+
+### Проверка выбора кузова
+
+В каталоге 12 кузовов. Golf V выбирается в поле «Модель» у Volkswagen и получает кузов «Хэтчбек» с отдельной иллюстрацией. У Tiguan по умолчанию выбран «Кроссовер». Год выпуска заполняет пользователь. При пролистывании ленты текущий кузов остаётся в заголовке до выбора другого варианта.
+
+| Golf V | После выбора Tiguan | Tiguan, конец ленты |
+| --- | --- | --- |
+| ![Хэтчбек](vehicles/golf-hatch.png) | ![Кроссовер](vehicles/tiguan-cross.png) | ![Последний кузов — микроавтобус](vehicles/tiguan-end.png) |
+
+Снимки формы создаёт `VehicleSelectionTest` в `shared/ui/build/reports/garage`. Тест проверяет переход между моделями и марками, сохранение введённого года и исправление старого значения `GOLF` при следующем сохранении карточки.

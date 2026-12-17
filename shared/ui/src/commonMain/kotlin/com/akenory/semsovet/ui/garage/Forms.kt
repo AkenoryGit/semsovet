@@ -65,12 +65,15 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
     val yearOk = year.isEmpty() || year.toIntOrNull() in 1886..2100
     val colorOk = hex.matches(Regex("[0-9a-fA-F]{6}"))
     fun choose(make: String, model: String) {
+        if (draft.make == make && draft.model == model) return
         draft = draft.copy(make = make, model = model, body = catalogue[make]?.get(model)?.name.orEmpty())
-        if (model == "Golf V" && year.isBlank()) year = "2006"
+    }
+    fun chooseMake(make: String) {
+        if (make != draft.make) choose(make, "")
     }
     Field("Название автомобиля", draft.name, 120) { draft = draft.copy(name = it) }
-    Field("Марка", draft.make, 40) { choose(it, "") }
-    Choices(catalogue.keys.toList(), draft.make, { it }) { choose(it, "") }
+    Field("Марка", draft.make, 40, change = ::chooseMake)
+    Choices(catalogue.keys.toList(), draft.make, { it }, ::chooseMake)
     Field("Модель", draft.model, 60) { choose(draft.make, it) }
     catalogue[draft.make]?.let { models ->
         Choices(models.keys.toList(), draft.model, { it }) { choose(draft.make, it) }
@@ -130,10 +133,15 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
     }
     MainButton("Сохранить автомобиль", modifier = Modifier.fillMaxWidth(), busy = busy,
         enabled = yearOk && colorOk && (draft.name + draft.make + draft.model).isNotBlank() && warning == null, onClick = {
-        save(draft.copy(name = display, year = year.toIntOrNull(), km = mileage, tasks = draft.tasks.map {
-            it.copy(assigned = it.assigned?.takeIf { id -> id in active && draft.sees(id) })
-        }), image?.let { Base64.encode(it) })
-    })
+            val updated = draft.copy(
+                name = display, year = year.toIntOrNull(), km = mileage,
+                body = if (draft.body == "GOLF") draft.shape().name else draft.body,
+                tasks = draft.tasks.map {
+                    it.copy(assigned = it.assigned?.takeIf { id -> id in active && draft.sees(id) })
+                },
+            )
+            save(updated, image?.let { Base64.encode(it) })
+        })
 }
 
 @Composable

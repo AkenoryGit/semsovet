@@ -39,28 +39,29 @@ class VehicleArtTest {
         onNodeWithText("Хэтчбек").performClick()
         onNodeWithContentDescription("Хэтчбек").assertIsDisplayed()
         runOnIdle { draft.value = draft.value.copy(make = "Volkswagen", model = "Golf V", body = "") }
-        onNodeWithText(Body.GOLF.label).assertIsSelected().assertIsDisplayed()
+        onNodeWithText("Хэтчбек").assertIsSelected().assertIsDisplayed()
+        onNode(hasScrollToIndexAction()).performScrollToIndex(11)
         onNodeWithText("Микроавтобус").performClick()
         onNodeWithContentDescription("Микроавтобус").assertIsDisplayed()
     }
 
     @Test fun allBodiesAndGolfColors() {
-        assertEquals(13, Body.entries.map { it.sprite }.distinct().size)
+        assertEquals(12, Body.entries.map { it.sprite }.distinct().size)
         for (dark in listOf(false, true)) runComposeUiTest {
-            val bodies = Body.entries + List(3) { Body.GOLF }
+            val cars = Body.entries.map { Car("demo", "me", it.label, body = it.name) } +
+                List(4) { Car("demo", "me", "Golf V · 5 дверей", make = "Volkswagen", model = "Golf V") }
             val colors = listOf(0x173660, 0xb32630, 0x216451, 0xabb1b6, 0xf1ad27, 0x5589c1,
                 0x222326, 0xb32630, 0x704638, 0x216451, 0xf5f4ed, 0x5589c1, 0x173660, 0xb32630, 0xf5f4ed, 0x216451)
             setContent {
                 SemsovetTheme(dark) {
                     Column(Modifier.background(SemsovetTheme.colors.paper).testTag("sheet")) {
-                        bodies.indices.chunked(4).forEach { line ->
+                        cars.indices.chunked(4).forEach { line ->
                             Row {
                                 line.forEach { index ->
-                                    val body = bodies[index]
-                                    val car = Car("demo", "me", "", body = body.name, paint = colors[index])
+                                    val car = cars[index].copy(paint = colors[index])
                                     Column(Modifier.size(240.dp, 174.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         VehicleArt(car, Modifier.size(226.dp, 142.dp).testTag("car-$index"))
-                                        Text(body.label, color = SemsovetTheme.colors.ink)
+                                        Text(car.name, color = SemsovetTheme.colors.ink)
                                     }
                                 }
                             }
@@ -69,13 +70,13 @@ class VehicleArtTest {
                 }
             }
             waitForIdle()
-            bodies.indices.forEach { index ->
+            cars.indices.forEach { index ->
                 val pixels = onNodeWithTag("car-$index").captureToImage().toPixelMap()
                 val background = pixels[0, 0]
                 val filled = (0 until pixels.height).sumOf { y ->
                     (0 until pixels.width).count { x -> pixels[x,y] != background }
                 }
-                assertTrue(filled in pixels.width * pixels.height / 5..pixels.width * pixels.height * 4 / 5, bodies[index].label)
+                assertTrue(filled in pixels.width * pixels.height / 5..pixels.width * pixels.height * 4 / 5, cars[index].name)
             }
             val navy = onNodeWithTag("car-12").captureToImage().toPixelMap()
             val red = onNodeWithTag("car-13").captureToImage().toPixelMap()

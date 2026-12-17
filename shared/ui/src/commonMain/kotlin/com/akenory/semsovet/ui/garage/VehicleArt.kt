@@ -46,11 +46,10 @@ internal enum class Body(val label: String, val sprite: DrawableResource) {
     PICKUP("Пикап", Res.drawable.vehicle_pickup),
     VAN("Фургон", Res.drawable.vehicle_van),
     BUS("Микроавтобус", Res.drawable.vehicle_bus),
-    GOLF("Golf V · 5 дверей", Res.drawable.vehicle_golf),
 }
 
 internal val catalogue = mapOf(
-    "Volkswagen" to mapOf("Golf V" to Body.GOLF, "Polo" to Body.SEDAN, "Tiguan" to Body.CROSS, "Passat" to Body.SEDAN, "Transporter" to Body.BUS),
+    "Volkswagen" to mapOf("Golf V" to Body.HATCH, "Polo" to Body.SEDAN, "Tiguan" to Body.CROSS, "Passat" to Body.SEDAN, "Transporter" to Body.BUS),
     "Toyota" to mapOf("Camry" to Body.SEDAN, "Corolla" to Body.SEDAN, "RAV4" to Body.CROSS, "Land Cruiser" to Body.SUV, "Hilux" to Body.PICKUP),
     "Lada" to mapOf("Vesta" to Body.SEDAN, "Granta" to Body.LIFTBACK, "Largus" to Body.WAGON, "Niva" to Body.SUV),
     "Kia" to mapOf("Rio" to Body.SEDAN, "Ceed" to Body.HATCH, "Sportage" to Body.CROSS),
@@ -60,9 +59,24 @@ internal val catalogue = mapOf(
     "Ford" to mapOf("Focus" to Body.HATCH, "Transit" to Body.VAN),
 )
 
-internal fun Car.shape() = Body.entries.find { it.name == body }
+// Для старых карточек без полей марки и модели сохраняем распознавание по названию.
+// При заполненной модели название (например, прежнее имя машины) её не переопределяет.
+private fun Car.isGolfV(): Boolean {
+    if (make.isBlank() && model.isBlank()) return carArt(name) == Art.GOLF
+    return make.trim().lowercase() in volkswagenNames && model.trim().lowercase() in golfNames
+}
+
+private val volkswagenNames = setOf("volkswagen", "vw", "фольксваген")
+private val golfNames = setOf("golf v", "golf 5", "гольф v", "гольф 5")
+
+// В старых версиях GOLF можно было сохранить у любой модели. Код не входит в Body,
+// поэтому для таких записей кузов определяется заново по марке и модели.
+internal fun Car.shape(): Body = Body.entries.find { it.name == body }
     ?: catalogue[make]?.get(model)
-    ?: if (carArt(name) == Art.GOLF) Body.GOLF else Body.SEDAN
+    ?: if (isGolfV()) Body.HATCH else Body.SEDAN
+
+internal fun Car.vehicleSprite(type: Body = shape()): DrawableResource =
+    if (type == Body.HATCH && isGolfV()) Res.drawable.vehicle_golf else type.sprite
 
 // Каналы текстуры из PackVehicles: R — свет и нейтральные детали,
 // G — вклад краски, B — фонари. Прозрачность и геометрия всегда одинаковы.
@@ -78,14 +92,14 @@ private fun paintFilter(color: Color) = ColorFilter.colorMatrix(
 @Composable
 internal fun VehicleArt(car: Car, modifier: Modifier) {
     val type = car.shape()
-    VehicleImage(type, car.paint, modifier, type.label)
+    VehicleImage(car.vehicleSprite(type), car.paint, modifier, type.label)
 }
 
 @Composable
-private fun VehicleImage(type: Body, rgb: Int?, modifier: Modifier, description: String?) {
+private fun VehicleImage(sprite: DrawableResource, rgb: Int?, modifier: Modifier, description: String?) {
     val paint by animateColorAsState(Color(0xff000000.toInt() or (rgb ?: 0x173660)))
     Image(
-        bitmap = imageResource(type.sprite),
+        bitmap = imageResource(sprite),
         contentDescription = description,
         modifier = modifier,
         colorFilter = remember(paint) { paintFilter(paint) },
@@ -98,14 +112,14 @@ internal fun BodyPicker(car: Car, select: (Body) -> Unit) {
     val selected = car.shape()
     val colors = SemsovetTheme.colors
     val state = rememberLazyListState(initialFirstVisibleItemIndex = selected.ordinal)
-    LaunchedEffect(selected) {
+    LaunchedEffect(car.make, car.model, selected) {
         val layout = state.layoutInfo
         val visible = layout.visibleItemsInfo.any {
             it.index == selected.ordinal && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
         }
         if (!visible) state.scrollToItem(selected.ordinal)
     }
-    Text("Кузов", style = SemsovetTheme.type.titleMedium, color = colors.ink)
+    Text("Кузов · ${selected.label}", style = SemsovetTheme.type.titleMedium, color = colors.ink)
     LazyRow(Modifier.fillMaxWidth().selectableGroup(), state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(Body.entries, key = { it.name }) { type ->
             val active = type == selected
@@ -117,7 +131,7 @@ internal fun BodyPicker(car: Car, select: (Body) -> Unit) {
                     .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                VehicleImage(type, car.paint, Modifier.size(104.dp, 66.dp), description = null)
+                VehicleImage(car.vehicleSprite(type), car.paint, Modifier.size(104.dp, 66.dp), description = null)
                 Text(type.label, style = SemsovetTheme.type.labelLarge, color = colors.ink)
             }
         }

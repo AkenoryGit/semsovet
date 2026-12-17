@@ -16,14 +16,7 @@ class GarageScreensTest {
             phone.server.garageCars["a"] = Car("a",person,"Volkswagen Golf V",184200,year = 2006, version = 1,
                 tasks = listOf(GarageTask("oil","Заменить масло", Urgency.NOW, atKm=184200)))
             showApp(phone, size = { dims }, dark = dark, platform = if (label=="iphone") Platform.IOS else Platform.ANDROID)
-            fun snap(tag: String) {
-                val map = onNodeWithTag(tag).captureToImage().toPixelMap()
-                kotlin.test.assertTrue(map.width > 0 && map.height > 0)
-                val dir = java.io.File("build/reports/garage").apply { mkdirs() }
-                val img = java.awt.image.BufferedImage(map.width,map.height,java.awt.image.BufferedImage.TYPE_INT_ARGB)
-                for (y in 0 until map.height) for (x in 0 until map.width) img.setRGB(x,y,map[x,y].toArgb())
-                javax.imageio.ImageIO.write(img,"png",java.io.File(dir, "$label-$dark-$tag.png"))
-            }
+            fun snap(tag: String) = onNodeWithTag(tag).saveGarageScreen("$label-$dark-$tag")
             waitForText("Заменить масло", substring = true)
             snap("preview-home")
             onNodeWithTag("tab-MORE").performClick()
@@ -33,4 +26,14 @@ class GarageScreensTest {
             snap("preview-car")
         }
     }
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun SemanticsNodeInteraction.saveGarageScreen(name: String) {
+    val map = captureToImage().toPixelMap()
+    kotlin.test.assertTrue(map.width > 0 && map.height > 0)
+    val dir = java.io.File("build/reports/garage").apply { mkdirs() }
+    val img = java.awt.image.BufferedImage(map.width, map.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    for (y in 0 until map.height) for (x in 0 until map.width) img.setRGB(x, y, map[x, y].toArgb())
+    javax.imageio.ImageIO.write(img, "png", java.io.File(dir, "$name.png"))
 }

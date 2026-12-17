@@ -132,7 +132,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                     TextButton(onClick = ::back, enabled = !busy) { Text(if (page == Page.LIST) "Закрыть" else "Назад") }
                     TextButton(onClick = { refresh() }, enabled = !busy) { Text("Обновить список") }
                 }
-                if (page != Page.CAR) Text(page.label, style = MaterialTheme.typography.headlineSmall)
+                if (page != Page.CAR) Text(page.label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val car = selected
