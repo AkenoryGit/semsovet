@@ -136,7 +136,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (wide && car != null) {
                         LazyColumn(Modifier.width(232.dp).testTag("garage-side"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(cars.sortedBy { it.name }, key = { it.id }) { vehicle ->
+                            items(cars.sortedBy { it.displayName }, key = { it.id }) { vehicle ->
                                 OutlinedCard(
                                     onClick = { selected = vehicle; focus = null; page = Page.CAR; error = "" },
                                     enabled = !busy && page !in listOf(Page.ENTRY, Page.TASK, Page.EDIT),
@@ -144,7 +144,7 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
                                         VehicleArt(vehicle, Modifier.fillMaxWidth().height(80.dp))
-                                        Text(vehicle.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(vehicle.displayName, style = MaterialTheme.typography.titleMedium)
                                         Text("${vehicle.km} км")
                                     }
                                 }
@@ -162,11 +162,11 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                             page = Page.EDIT
                                         })
                                     }
-                                    items(cars.sortedBy { it.name }, key = { it.id }) { vehicle ->
+                                    items(cars.sortedBy { it.displayName }, key = { it.id }) { vehicle ->
                                         OutlinedCard(onClick = { selected = vehicle; page = Page.CAR }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                             Column(Modifier.padding(16.dp)) {
                                                 if (vehicle.cover) key(vehicle.version) { Snapshot(session, vehicle.id, "_cover") } else VehicleArt(vehicle, Modifier.fillMaxWidth().height(104.dp))
-                                                Text(vehicle.name, style = MaterialTheme.typography.titleLarge)
+                                                Text(vehicle.displayName, style = MaterialTheme.typography.titleLarge)
                                                 Text("${vehicle.km} км · Дел: ${vehicle.tasks.size} · Срочных и по сроку: ${vehicle.alerts(today).size}")
                                                 Text("За год — " + rubles(vehicle.spent(today.take(4))))
                                             }
@@ -211,13 +211,13 @@ fun GarageCard(session: Session, family: FamilyInfo, me: String, today: String, 
                                 }
                             } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = gap) {
                                 val canEdit = car.edits(me)
-                                if (page != Page.EDIT && page != Page.CAR) Text(car.name, style = MaterialTheme.typography.titleLarge)
+                                if (page != Page.EDIT && page != Page.CAR) Text(car.displayName, style = MaterialTheme.typography.titleLarge)
                                 when (page) {
                                     Page.CAR -> {
                                         if (car.cover) key(car.version) { Snapshot(session, car.id, "_cover") } else VehicleArt(car, Modifier.fillMaxWidth().height(136.dp))
-                                        Text(car.name, style = MaterialTheme.typography.headlineSmall)
-                                        val details = listOfNotNull(car.make, car.model, car.year?.toString(), car.shape().label,
-                                            car.plate, car.vin, car.engine).filter { it.isNotBlank() && !car.name.contains(it) }
+                                        Text(car.displayName, style = MaterialTheme.typography.headlineSmall)
+                                        val details = listOfNotNull(car.make, car.catalogueModel, car.year?.toString(), car.shape().label,
+                                            car.plate, car.vin, car.engine).filter { it.isNotBlank() && !car.displayName.contains(it) }
                                         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = SemsovetTheme.colors.inkMuted)
                                         val role = when {
                                             me == car.owner -> "Владелец"

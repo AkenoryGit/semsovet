@@ -18,11 +18,12 @@ import com.akenory.semsovet.ui.garage.*
 import com.akenory.semsovet.ui.theme.SemsovetTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class VehicleSelectionTest {
     @Test fun modelAndNicknameCannotOverrideBodyArt() {
-        val golf = Car("demo", "me", "Дача", make = "Volkswagen", model = "Golf V")
+        val golf = Car("demo", "me", "Дача", make = "Volkswagen", model = "Golf")
         assertEquals(Body.HATCH, golf.shape())
         assertEquals(Body.HATCH, golf.copy(make = "Kia", model = "Ceed").shape())
         val plain = Car("demo", "me", "")
@@ -33,6 +34,56 @@ class VehicleSelectionTest {
             val car = Car("demo", "me", "Golf V", make = make, model = model, body = "GOLF")
             assertEquals(body, car.shape(), "$make $model")
         }
+    }
+
+    @Test fun catalogueUsesModelNamesWithoutGenerations() {
+        assertTrue("Golf" in modelsFor("Volkswagen"))
+        val generation = Regex("""(?:^|\s)(?:I{1,3}|IV|VI{0,3}|IX|X|Mk\s*\d+)$""", RegexOption.IGNORE_CASE)
+        for ((make, models) in catalogue) {
+            assertEquals(emptyList(), models.keys.filter { generation.containsMatchIn(it) }, make)
+        }
+    }
+
+    @Test fun preserveCustomModelAndName() {
+        val old = Car("demo", "me", "Мой Golf V", make = "Volkswagen", model = "Golf V")
+        assertEquals("Мой Golf V", old.displayName)
+        assertEquals("Golf", old.catalogueModel)
+        assertEquals(Body.HATCH, old.shape())
+        assertEquals("Golf Variant", old.copy(model = "Golf Variant").catalogueModel)
+        assertEquals("Golf V", old.copy(make = "Другая").catalogueModel)
+        assertEquals("Golf VII", old.copy(model = "Golf VII").catalogueModel)
+    }
+
+    @Test fun savedCatalogueChoiceUsesPlainModelOnOpenAndSave() = runComposeUiTest {
+        val old = Car("demo", "me", "Гольф", make = "Volkswagen", model = "Golf V", body = "HATCH", version = 1)
+        val stored = mutableStateOf(old)
+        setContent {
+            SemsovetTheme {
+                key(stored.value.version) {
+                    Surface(Modifier.size(352.dp, 730.dp).testTag("legacy")) {
+                        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CarForm(stored.value, emptyList(), "me", false) { car, _ ->
+                                stored.value = car.copy(version = car.version + 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun checkForm() {
+            onNodeWithText("Гольф").assertIsDisplayed()
+            onNodeWithText("Golf V", substring = true).assertDoesNotExist()
+            onNode(hasText("Golf") and hasSetTextAction()).assertIsDisplayed()
+            onNode(hasText("Golf") and !hasSetTextAction()).assertIsSelected()
+            onNodeWithText("Хэтчбек").assertIsSelected()
+            onNodeWithText("2006", substring = true).assertDoesNotExist()
+        }
+        checkForm()
+        onNodeWithTag("legacy").saveGarageScreen("golf-reopened")
+        onNodeWithText("Сохранить автомобиль").performScrollTo().performClick()
+        checkForm()
+        assertEquals(old.copy(model = "Golf", version = 2), stored.value)
     }
 
     @Test fun changingSavedModelClearsGeneratedNameAndYear() = runComposeUiTest {
@@ -53,10 +104,12 @@ class VehicleSelectionTest {
             }
         }
         fun tap(label: String) = onNode(hasText(label) and !hasSetTextAction()).performScrollTo().performClick()
+        onNodeWithText("Volkswagen Golf 2006").assertExists()
+        onNodeWithText("Golf V", substring = true).assertDoesNotExist()
         tap("Tiguan")
         onNodeWithText("2006", substring = true).assertDoesNotExist()
         onNodeWithText("Кроссовер").assertIsSelected()
-        tap("Golf V")
+        tap("Golf")
         onNodeWithText("2006").assertExists()
         tap("Toyota")
         tap("Camry")
@@ -124,7 +177,10 @@ class VehicleSelectionTest {
         onNodeWithText("Golf", substring = true).assertDoesNotExist()
         onNodeWithText("2006", substring = true).assertDoesNotExist()
         tap("Volkswagen")
-        tap("Golf V")
+        onNodeWithText("Golf V", substring = true).assertDoesNotExist()
+        tap("Golf")
+        onNode(hasText("Golf") and hasSetTextAction()).assertIsDisplayed()
+        onNode(hasText("Golf") and !hasSetTextAction()).assertIsSelected()
         onNodeWithText("Хэтчбек").assertIsSelected()
         onNodeWithText("2006").assertDoesNotExist()
         onNodeWithTag("form").saveGarageScreen("golf-hatch")

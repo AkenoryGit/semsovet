@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import com.akenory.semsovet.core.wire.Car
 import com.akenory.semsovet.ui.garage.VehicleArt
+import com.akenory.semsovet.ui.garage.displayName
 import com.akenory.semsovet.data.account.Outcome
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -156,7 +157,7 @@ fun HomeTab(session: Session, account: Account, clock: () -> Long, zone: TimeZon
                         val alerts = vehicles.flatMap { car -> car.alerts(today.toString()).map { car to it } }
                             .sortedWith(compareBy({ it.second.priority }, { it.second.due ?: "9999" }))
                         alerts.forEach { (car, task) ->
-                            HomeCard(car.name, task.title, task.due ?: task.atKm?.let { "$it км" } ?: task.priority.label,
+                            HomeCard(car.displayName, task.title, task.due ?: task.atKm?.let { "$it км" } ?: task.priority.label,
                                 "garage-" + task.id, vehicle = car) {
                                 target = car.id to task.id
                             }

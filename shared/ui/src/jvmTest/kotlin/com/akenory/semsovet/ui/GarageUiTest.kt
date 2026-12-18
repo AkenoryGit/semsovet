@@ -10,15 +10,33 @@ class GarageUiTest {
     @Test fun singleCarOpensDirectly() = runComposeUiTest {
         val phone = TestPhone()
         val account = checkNotNull(phone.session.family.state.value).account
-        val car = com.akenory.semsovet.core.wire.Car("golf", account.personId, "Volkswagen Golf V", version = 1)
+        val car = com.akenory.semsovet.core.wire.Car("golf", account.personId, "Volkswagen Golf V", make = "Volkswagen", model = "Golf V", version = 1)
         phone.server.garageCars[car.id] = car
         showApp(phone, dark = true)
         onNodeWithTag("tab-MORE").performClick()
         waitForText("Гараж")
         onNodeWithTag("more-garage").performClick()
         waitForText("Нужно сделать", substring = true)
+        onNodeWithText("Volkswagen Golf").assertExists()
+        onNodeWithText("Golf V", substring = true).assertDoesNotExist()
         onNodeWithText("Назад").performClick()
         waitForText("Добавить автомобиль")
+        onNodeWithText("Volkswagen Golf").assertExists()
+        onNodeWithText("Golf V", substring = true).assertDoesNotExist()
+        assertEquals(car, phone.server.garageCars[car.id])
+        onNode(hasText("Volkswagen Golf") and isEnabled()).performClick()
+        onNodeWithText("Изменить автомобиль и пробег").performScrollTo().performClick()
+        onNode(hasText("Golf") and hasSetTextAction()).assertExists()
+        onNode(hasText("Golf") and !hasSetTextAction()).assertIsSelected()
+        onNodeWithText("Сохранить автомобиль").performScrollTo().performClick()
+        waitForText("Нужно сделать", substring = true)
+        onNodeWithText("Обновить список").performClick()
+        waitForText("Добавить автомобиль")
+        onNodeWithText("Volkswagen Golf").assertExists()
+        val saved = phone.server.garageCars.getValue(car.id)
+        assertEquals("Golf", saved.model)
+        assertEquals("Volkswagen Golf", saved.name)
+        assertEquals(null, saved.year)
     }
 
     @Test fun createAndReopen() = runComposeUiTest {

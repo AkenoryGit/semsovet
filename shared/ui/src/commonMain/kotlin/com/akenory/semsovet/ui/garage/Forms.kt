@@ -48,17 +48,17 @@ internal fun <T> Choices(options: List<T>, selected: T, label: (T) -> String, ch
     }
 }
 
-private fun vehicleName(make: String, model: String, year: String) =
-    if (make.isBlank() && model.isBlank()) ""
-    else listOf(make, model, year).filter { it.isNotBlank() }.joinToString(" ")
-
 private fun modelKey(make: String, model: String) = make.trim().lowercase() to model.trim().lowercase()
 
 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
 @Composable
 internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Boolean, save: (Car, String?) -> Unit) {
     val active = members.map { it.id }.toSet()
-    var draft by remember { mutableStateOf(car.copy(readers = car.readers.intersect(active), editors = car.editors.intersect(active))) }
+    var draft by remember { mutableStateOf(car.copy(
+        model = car.catalogueModel,
+        readers = car.readers.intersect(active),
+        editors = car.editors.intersect(active),
+    )) }
     var km by remember { mutableStateOf(car.km.toString()) }
     val mileage = km.toIntOrNull() ?: -1
     val minimum = car.entries.maxOfOrNull { it.km ?: 0 } ?: 0
@@ -66,17 +66,15 @@ internal fun CarForm(car: Car, members: List<MemberInfo>, me: String, busy: Bool
     val phone = LocalPhone.current
     var image by remember { mutableStateOf<ByteArray?>(null) }
     var failure by remember { mutableStateOf("") }
-    // В старых карточках автоматически составленное имя хранится как обычная строка.
     val originalYear = car.year?.toString().orEmpty()
-    val automaticName = car.name.isNotBlank() && car.name == vehicleName(car.make, car.model, originalYear)
     var typedName by remember { mutableStateOf<String?>(null) }
     // Год относится к выбранной модели. При возврате к ней восстанавливаем ввод.
-    val originalSelection = modelKey(car.make, car.model)
+    val originalSelection = modelKey(car.make, car.catalogueModel)
     val years = remember { mutableStateMapOf<Pair<String, String>, String>() }
     val selection = modelKey(draft.make, draft.model)
     val year = years[selection] ?: if (selection == originalSelection) originalYear else ""
     val generated = vehicleName(draft.make, draft.model, year)
-    val name = typedName ?: if (automaticName) generated else car.name
+    val name = typedName ?: if (car.hasGeneratedName) generated else car.name
     var hex by remember { mutableStateOf((car.paint ?: DEFAULT_PAINT).toString(16).padStart(6, '0')) }
     val yearOk = year.isEmpty() || year.toIntOrNull() in 1886..2100
     val colorOk = hex.matches(Regex("[0-9a-fA-F]{6}"))

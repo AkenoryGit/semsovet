@@ -38,7 +38,7 @@ class VehicleArtTest {
         onNodeWithText("Седан").assertIsSelected()
         onNodeWithText("Хэтчбек").performClick()
         onNodeWithContentDescription("Хэтчбек").assertIsDisplayed()
-        runOnIdle { draft.value = draft.value.copy(make = "Volkswagen", model = "Golf V", body = "") }
+        runOnIdle { draft.value = draft.value.copy(make = "Volkswagen", model = "Golf", body = "") }
         onNodeWithText("Хэтчбек").assertIsSelected().assertIsDisplayed()
         onNode(hasScrollToIndexAction()).performScrollToIndex(11)
         onNodeWithText("Микроавтобус").performClick()
@@ -47,7 +47,7 @@ class VehicleArtTest {
 
     @Test fun sameBodyHasSamePixelsForAllModels() = runComposeUiTest {
         val cars = listOf(
-            Car("a", "me", "Личная", make = "Volkswagen", model = "Golf V"),
+            Car("a", "me", "Личная", make = "Volkswagen", model = "Golf"),
             Car("b", "me", "Семейная", make = "Kia", model = "Ceed"),
             Car("c", "me", "Любое имя", body = "HATCH"),
         )

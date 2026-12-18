@@ -47,7 +47,7 @@ internal enum class Body(val label: String, val sprite: DrawableResource) {
 }
 
 internal val catalogue = mapOf(
-    "Volkswagen" to mapOf("Golf V" to Body.HATCH, "Polo" to Body.SEDAN, "Tiguan" to Body.CROSS, "Passat" to Body.SEDAN, "Transporter" to Body.BUS),
+    "Volkswagen" to mapOf("Golf" to Body.HATCH, "Polo" to Body.SEDAN, "Tiguan" to Body.CROSS, "Passat" to Body.SEDAN, "Transporter" to Body.BUS),
     "Toyota" to mapOf("Camry" to Body.SEDAN, "Corolla" to Body.SEDAN, "RAV4" to Body.CROSS, "Land Cruiser" to Body.SUV, "Hilux" to Body.PICKUP),
     "Lada" to mapOf("Vesta" to Body.SEDAN, "Granta" to Body.LIFTBACK, "Largus" to Body.WAGON, "Niva" to Body.SUV),
     "Kia" to mapOf("Rio" to Body.SEDAN, "Ceed" to Body.HATCH, "Sportage" to Body.CROSS),
@@ -65,8 +65,24 @@ internal fun modelsFor(make: String) = catalogue.entries
 internal fun suggestedBody(make: String, model: String) = modelsFor(make).entries
     .firstOrNull { it.key.equals(model.trim(), ignoreCase = true) }?.value
 
+internal fun vehicleName(make: String, model: String, year: String) =
+    if (make.isBlank() && model.isBlank()) ""
+    else listOf(make, model, year).filter { it.isNotBlank() }.joinToString(" ")
+
+// Только точная пара из старого каталога. Не обрезаем произвольные названия моделей.
+internal val Car.catalogueModel: String
+    get() = if (make == "Volkswagen" && model == "Golf V") "Golf" else model
+
+// В старых карточках автоматически составленное имя хранится как обычная строка.
+internal val Car.hasGeneratedName: Boolean
+    get() = name.isNotBlank() && name == vehicleName(make, model, year?.toString().orEmpty())
+
+internal val Car.displayName: String
+    get() = if (catalogueModel != model && hasGeneratedName)
+        vehicleName(make, catalogueModel, year?.toString().orEmpty()) else name
+
 internal fun Car.shape(): Body = Body.entries.find { it.name == body }
-    ?: suggestedBody(make, model)
+    ?: suggestedBody(make, catalogueModel)
     ?: Body.SEDAN
 
 // Каналы текстуры из PackVehicles: R — свет и нейтральные детали,
